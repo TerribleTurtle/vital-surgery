@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <RootNamespace>VitalSurgery.Spt41</RootNamespace>
+    <AssemblyName>VitalSurgery.Spt41</AssemblyName>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+
+    <!-- Resolve SPT 4.1.x install root from SPT4_DIR env var or untracked *.csproj.user -->
+    <Spt4Dir Condition="'$(Spt4Dir)' == '' and '$(SPT4_DIR)' != ''">$(SPT4_DIR)</Spt4Dir>
+  </PropertyGroup>
+
+  <Target Name="ValidateSpt4Dir" BeforeTargets="ResolveAssemblyReferences">
+    <Error
+      Condition="'$(Spt4Dir)' == ''"
+      Text="Spt4Dir is not configured. Set the SPT4_DIR environment variable or create an untracked VitalSurgery.Spt41.csproj.user defining &lt;Spt4Dir&gt;." />
+    <Error
+      Condition="!Exists('$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll')"
+      Text="Could not find '$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll'. Verify SPT4_DIR points to a valid SPT 4.1.x installation." />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VitalSurgery.Core\VitalSurgery.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>$(Spt4Dir)\BepInEx\core\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx">
+      <HintPath>$(Spt4Dir)\BepInEx\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Comfort">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

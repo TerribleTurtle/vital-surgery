@@ -1,0 +1,29 @@
+# Build outputs
+bin/
+obj/
+dist/
+out/
+TestResults/
+*.nupkg
+
+# IDE & user-local files (including local SPT assembly path overrides)
+.vs/
+.vscode/
+.idea/
+*.user
+*.csproj.user
+*.suo
+*.userosscache
+*.sln.docstates
+Directory.Build.props.local
+Directory.Build.user.props
+
+# Local environment & game/snapshot dumps (never commit)
+.env
+.env.local
+*.json.gz
+*.db
+
+# OS artifacts
+Thumbs.db
+.DS_Store

@@ -20,6 +20,10 @@ A lightweight, strictly client-side BepInEx mod for Single Player Tarkov (SPT 4.
   - `Allow Head Surgery` (default: `true`)
   - `Allow Thorax Surgery` (default: `true`)
   - `Apply Max HP Penalty` (default: `true`) — applies the kit's vanilla max-HP retention adjusted by your Surgery skill (`>= 1` max HP floor). Disabling keeps pre-surgery max HP on vital parts while still restoring them at `1` current HP so normal medkit healing is required.
+  - **Advanced diagnostics & in-raid self-test tools** (hidden unless **Advanced settings** is checked in F12; zero gameplay effect when unused):
+    - `Verbose Diagnostic Logging` (default: `false`) — logs vital-surgery decisions and AI-bot skips to `BepInEx/LogOutput.log`.
+    - `Bleed-Black Player Part` (in-raid only) — clickable buttons to bleed-black player `Head`, `Thorax`, or `LeftArm` via vanilla `DestroyBodyPart(..., LightBleeding)`.
+    - `Bleed-Black Nearest AI Bot` (in-raid only) — clickable button to bleed-black the nearest alive AI bot's Head and Thorax to verify bots remain on the vanilla path.
 - **Vanilla-friendly & compatible:**
   - Non-vital limbs (`Stomach`, arms, legs) and AI bots remain untouched on the vanilla path.
   - Uses Harmony Prefix/Postfix hooks only (zero Harmony transpilers).

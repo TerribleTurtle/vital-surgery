@@ -35,6 +35,11 @@ internal static class RestoreBodyPartPatch
         VitalSurgeryOptions options = config.ToOptions();
         if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options))
         {
+            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            {
+                SelfTestHelper.LogVerbose($"RestoreBodyPart skipped: {bodyPart} surgery is disabled in config.");
+            }
+
             return true;
         }
 
@@ -45,6 +50,13 @@ internal static class RestoreBodyPartPatch
             // Keep AI bots (including ScavRegeneration ticks and BotMedecine) on the vanilla path.
             if (reflection.IsAiController(__instance))
             {
+                if (SelfTestHelper.IsVerboseLoggingEnabled())
+                {
+                    SelfTestHelper.LogVerboseThrottled(
+                        $"Restore:AI:{bodyPart}",
+                        $"AI skip in RestoreBodyPart: bodyPart={bodyPart}, healthPenalty={healthPenalty:0.###} (left on vanilla path).");
+                }
+
                 return true;
             }
 
@@ -63,6 +75,11 @@ internal static class RestoreBodyPartPatch
             bool isDestroyed = (bool)reflection.BodyPartStateIsDestroyedField.GetValue(bodyPartState);
             if (!isDestroyed)
             {
+                if (SelfTestHelper.IsVerboseLoggingEnabled())
+                {
+                    SelfTestHelper.LogVerbose($"RestoreBodyPart skipped: {bodyPart} is not destroyed.");
+                }
+
                 __result = false;
                 return false;
             }
@@ -95,6 +112,14 @@ internal static class RestoreBodyPartPatch
             if (reflection.BodyPartRestoredEventField.GetValue(__instance) is Action<EBodyPart, ValueStruct> restoredEvent)
             {
                 restoredEvent.Invoke(bodyPart, previousHealth.CurrentAndMaximum);
+            }
+
+            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            {
+                SelfTestHelper.LogVerbose(
+                    $"RestoreBodyPart restored {bodyPart}: previousMax={previousHealth.Maximum:0.##}, " +
+                    $"restoredMax={restoredMax:0.##}, kitRetention={healthPenalty:0.###}, " +
+                    $"surgerySkillReduce={surgerySkillReducePenalty:0.###}, applyMaxHpPenalty={options.ApplyMaxHpPenalty}.");
             }
 
             __result = true;

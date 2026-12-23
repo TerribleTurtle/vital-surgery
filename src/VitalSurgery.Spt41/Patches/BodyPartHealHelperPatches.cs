@@ -24,6 +24,11 @@ internal static class BodyPartHealHelperPatches
         try
         {
             reflection.RegisterHelpersForController(__instance);
+            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            {
+                bool isAi = reflection.IsAiController(__instance);
+                SelfTestHelper.LogVerbose($"Registered BodyPartHealHelper ownership for {(isAi ? "AI" : "Player")} ActiveHealthController.");
+            }
         }
         catch (Exception ex)
         {
@@ -57,9 +62,7 @@ internal static class BodyPartHealHelperPatches
 
         try
         {
-            if (!reflection.TryGetHelperOwner(__instance, out ActiveHealthController? owner) ||
-                owner == null ||
-                reflection.IsAiController(owner))
+            if (!reflection.TryGetHelperOwner(__instance, out ActiveHealthController? owner) || owner == null)
             {
                 return;
             }
@@ -67,6 +70,12 @@ internal static class BodyPartHealHelperPatches
             EBodyPart bodyPart = (EBodyPart)reflection.HelperBodyPartField.GetValue(__instance);
             if (!VitalSurgeryPolicy.TryMapVitalBodyPart((int)bodyPart, out VitalBodyPart vitalPart))
             {
+                return;
+            }
+
+            if (reflection.IsAiController(owner))
+            {
+                LogAiHelperSkipIfApplicable("CanApply", __instance, bodyPart, healthEffects, reflection);
                 return;
             }
 
@@ -98,6 +107,12 @@ internal static class BodyPartHealHelperPatches
                     specCost: specCost))
             {
                 __result = true;
+                if (SelfTestHelper.IsVerboseLoggingEnabled())
+                {
+                    SelfTestHelper.LogVerboseThrottled(
+                        $"CanApply:Player:{bodyPart}",
+                        $"CanApply allowed vital surgery: bodyPart={bodyPart}, hasMedKit={hasMedKit}, resource={resource:0.##}, cost={specCost:0.##}.");
+                }
             }
         }
         catch (Exception ex)
@@ -131,9 +146,7 @@ internal static class BodyPartHealHelperPatches
 
         try
         {
-            if (!reflection.TryGetHelperOwner(__instance, out ActiveHealthController? owner) ||
-                owner == null ||
-                reflection.IsAiController(owner))
+            if (!reflection.TryGetHelperOwner(__instance, out ActiveHealthController? owner) || owner == null)
             {
                 return;
             }
@@ -141,6 +154,12 @@ internal static class BodyPartHealHelperPatches
             EBodyPart bodyPart = (EBodyPart)reflection.HelperBodyPartField.GetValue(__instance);
             if (!VitalSurgeryPolicy.TryMapVitalBodyPart((int)bodyPart, out VitalBodyPart vitalPart))
             {
+                return;
+            }
+
+            if (reflection.IsAiController(owner))
+            {
+                LogAiHelperSkipIfApplicable("UpdateCache", __instance, bodyPart, healthEffects, reflection);
                 return;
             }
 
@@ -207,10 +226,45 @@ internal static class BodyPartHealHelperPatches
             specsCache[EDamageEffectType.DestroyedPart] = spec;
             effectsToHeal.Sort();
             reflection.HelperCanBeHealedSetter.Invoke(__instance, new object[] { true });
+
+            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            {
+                SelfTestHelper.LogVerboseThrottled(
+                    $"UpdateCache:Player:{bodyPart}",
+                    $"UpdateCache injected DestroyedPart: bodyPart={bodyPart}, initialResource={initialResource:0.##}, remainingResource={remainingResource:0.##}, cost={destroyedPartCost:0.##}.");
+            }
         }
         catch (Exception ex)
         {
             VitalSurgeryPlugin.Log?.LogError($"BodyPartHealHelper.UpdateCachePostfix failed: {ex}");
         }
+    }
+
+    private static void LogAiHelperSkipIfApplicable(
+        string hookName,
+        object helperInstance,
+        EBodyPart bodyPart,
+        HealthEffectsComponent healthEffects,
+        HealthReflection reflection)
+    {
+        if (!SelfTestHelper.IsVerboseLoggingEnabled())
+        {
+            return;
+        }
+
+        object? bodyState = reflection.HelperBodyStateField.GetValue(helperInstance);
+        if (bodyState == null || !(bool)reflection.BodyPartStateIsDestroyedField.GetValue(bodyState))
+        {
+            return;
+        }
+
+        if (!reflection.TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
+        {
+            return;
+        }
+
+        SelfTestHelper.LogVerboseThrottled(
+            $"{hookName}:AI:{bodyPart}",
+            $"AI skip in {hookName}: bodyPart={bodyPart} (destroyed vital part, surgical item left on vanilla path).");
     }
 }

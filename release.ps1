@@ -1,12 +1,12 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Validates, builds, tests, packages, and optionally publishes Vital Surgery (SPT 4.1.x) releases.
+    Validates, builds, tests, packages, and optionally publishes Vital Surgery (SPT 5.0.x) releases.
 .DESCRIPTION
     Supports local Forge-compliant packaging (-PackageOnly) and verified GitHub Release publishing:
     1. Verifies SemVer, Forge Mod::GUID_REGEX, Directory.Build.props, PluginInfo.cs, README.md, and CHANGELOG.md version parity.
     2. Runs Release build and unit tests (unless -SkipTests is passed).
-    3. Verifies compiled DLL PE metadata (AssemblyVersion, FileVersion, ProductVersion) for VitalSurgery.Spt41.dll and VitalSurgery.Core.dll.
+    3. Verifies compiled DLL PE metadata (AssemblyVersion, FileVersion, ProductVersion) for VitalSurgery.Spt50.dll and VitalSurgery.Core.dll.
     4. Creates and re-verifies an ordinally sorted deterministic POSIX-path VitalSurgery-<Version>.zip archive.
     5. When not -PackageOnly, verifies clean git state and publishes/updates the GitHub Release via gh CLI.
 #>
@@ -26,13 +26,13 @@ if ([string]::IsNullOrWhiteSpace($repoRoot)) {
 }
 
 $propsPath = [System.IO.Path]::Combine($repoRoot, "Directory.Build.props")
-$pluginInfoPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalSurgery.Spt41", "PluginInfo.cs")
+$pluginInfoPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalSurgery.Spt50", "PluginInfo.cs")
 $slnPath = [System.IO.Path]::Combine($repoRoot, "VitalSurgery.sln")
 $readmePath = [System.IO.Path]::Combine($repoRoot, "README.md")
 $changelogPath = [System.IO.Path]::Combine($repoRoot, "CHANGELOG.md")
 $licensePath = [System.IO.Path]::Combine($repoRoot, "LICENSE")
 $bugReportTemplatePath = [System.IO.Path]::Combine($repoRoot, ".github", "ISSUE_TEMPLATE", "bug_report.yml")
-$buildOutDir = [System.IO.Path]::Combine($repoRoot, "src", "VitalSurgery.Spt41", "bin", "Release", "netstandard2.1")
+$buildOutDir = [System.IO.Path]::Combine($repoRoot, "src", "VitalSurgery.Spt50", "bin", "Release", "net10.0")
 
 $semverPattern = '^(\d+\.\d+\.\d+)$'
 $forgeGuidPattern = '^[a-z0-9-]+(\.[a-z0-9-]+)*$'
@@ -128,7 +128,7 @@ if (-not $SkipTests) {
 }
 
 # 3. Verify compiled DLL PE metadata
-$pluginDllPath = [System.IO.Path]::Combine($buildOutDir, "VitalSurgery.Spt41.dll")
+$pluginDllPath = [System.IO.Path]::Combine($buildOutDir, "VitalSurgery.Spt50.dll")
 $coreDllPath = [System.IO.Path]::Combine($buildOutDir, "VitalSurgery.Core.dll")
 
 foreach ($dllPath in @($pluginDllPath, $coreDllPath)) {
@@ -168,7 +168,7 @@ if (Test-Path -LiteralPath $resolvedZipPath) {
 $entryPairs = [System.Collections.Generic.List[PSCustomObject]]::new()
 $entryPairs.Add([PSCustomObject]@{ FullName = $licensePath;   EntryName = "BepInEx/plugins/VitalSurgery/LICENSE" })
 $entryPairs.Add([PSCustomObject]@{ FullName = $coreDllPath;   EntryName = "BepInEx/plugins/VitalSurgery/VitalSurgery.Core.dll" })
-$entryPairs.Add([PSCustomObject]@{ FullName = $pluginDllPath; EntryName = "BepInEx/plugins/VitalSurgery/VitalSurgery.Spt41.dll" })
+$entryPairs.Add([PSCustomObject]@{ FullName = $pluginDllPath; EntryName = "BepInEx/plugins/VitalSurgery/VitalSurgery.Spt50.dll" })
 $entryPairs.Sort([System.Comparison[PSCustomObject]]{
     param($a, $b)
     [System.StringComparer]::Ordinal.Compare($a.EntryName, $b.EntryName)

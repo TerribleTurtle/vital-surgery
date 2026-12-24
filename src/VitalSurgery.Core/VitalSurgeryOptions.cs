@@ -8,16 +8,23 @@ public readonly struct VitalSurgeryOptions
     public bool AllowHeadSurgery { get; }
     public bool AllowThoraxSurgery { get; }
     public bool ApplyMaxHpPenalty { get; }
+    public bool PrioritizeVitalsOverLimbs { get; }
 
-    public VitalSurgeryOptions(bool allowHeadSurgery, bool allowThoraxSurgery, bool applyMaxHpPenalty)
+    public VitalSurgeryOptions(
+        bool allowHeadSurgery,
+        bool allowThoraxSurgery,
+        bool applyMaxHpPenalty,
+        bool prioritizeVitalsOverLimbs = true)
     {
         AllowHeadSurgery = allowHeadSurgery;
         AllowThoraxSurgery = allowThoraxSurgery;
         ApplyMaxHpPenalty = applyMaxHpPenalty;
+        PrioritizeVitalsOverLimbs = prioritizeVitalsOverLimbs;
     }
 
     public static VitalSurgeryOptions Default => new(
         allowHeadSurgery: true,
         allowThoraxSurgery: true,
-        applyMaxHpPenalty: true);
+        applyMaxHpPenalty: true,
+        prioritizeVitalsOverLimbs: true);
 }

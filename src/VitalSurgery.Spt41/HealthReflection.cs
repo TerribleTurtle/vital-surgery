@@ -29,6 +29,7 @@ internal sealed class HealthReflection
     public MethodInfo RestoreBodyPartMethod { get; }
     public MethodInfo CanApplyMethod { get; }
     public MethodInfo UpdateCacheMethod { get; }
+    public MethodInfo MedKitBodyPartPriorityGetter { get; }
 
     public FieldInfo PlayerField { get; }
     public FieldInfo BodyPartRestoredEventField { get; }
@@ -46,6 +47,7 @@ internal sealed class HealthReflection
     public MethodInfo HelperCanBeHealedSetter { get; }
 
     public PropertyInfo HealthEffectsDamageEffectsProperty { get; }
+    public FieldInfo MedKitItemField { get; }
     public FieldInfo SkillSurgeryReducePenaltyField { get; }
     public FieldInfo SkillBuffValueField { get; }
 
@@ -60,6 +62,7 @@ internal sealed class HealthReflection
         MethodInfo restoreBodyPartMethod,
         MethodInfo canApplyMethod,
         MethodInfo updateCacheMethod,
+        MethodInfo medKitBodyPartPriorityGetter,
         FieldInfo playerField,
         FieldInfo bodyPartRestoredEventField,
         FieldInfo baseBodyStateDictField,
@@ -73,6 +76,7 @@ internal sealed class HealthReflection
         FieldInfo helperSpecsCacheField,
         MethodInfo helperCanBeHealedSetter,
         PropertyInfo healthEffectsDamageEffectsProperty,
+        FieldInfo medKitItemField,
         FieldInfo skillSurgeryReducePenaltyField,
         FieldInfo skillBuffValueField,
         FieldInfo specCostField,
@@ -84,6 +88,7 @@ internal sealed class HealthReflection
         RestoreBodyPartMethod = restoreBodyPartMethod;
         CanApplyMethod = canApplyMethod;
         UpdateCacheMethod = updateCacheMethod;
+        MedKitBodyPartPriorityGetter = medKitBodyPartPriorityGetter;
         PlayerField = playerField;
         BodyPartRestoredEventField = bodyPartRestoredEventField;
         BaseBodyStateDictField = baseBodyStateDictField;
@@ -97,6 +102,7 @@ internal sealed class HealthReflection
         HelperSpecsCacheField = helperSpecsCacheField;
         HelperCanBeHealedSetter = helperCanBeHealedSetter;
         HealthEffectsDamageEffectsProperty = healthEffectsDamageEffectsProperty;
+        MedKitItemField = medKitItemField;
         SkillSurgeryReducePenaltyField = skillSurgeryReducePenaltyField;
         SkillBuffValueField = skillBuffValueField;
         SpecCostField = specCostField;
@@ -179,6 +185,15 @@ internal sealed class HealthReflection
             return false;
         }
 
+        MethodInfo? medKitBodyPartPriorityGetter = AccessTools.PropertyGetter(
+            typeof(MedKitComponent),
+            nameof(MedKitComponent.BodyPartPriority));
+        if (medKitBodyPartPriorityGetter == null)
+        {
+            log.LogError("Failed to resolve MedKitComponent.BodyPartPriority getter.");
+            return false;
+        }
+
         FieldInfo? playerField = AccessTools.Field(ahcType, "Player");
         FieldInfo? restoredEventField = AccessTools.Field(ahcType, nameof(ActiveHealthController.BodyPartRestoredEvent));
 
@@ -210,6 +225,12 @@ internal sealed class HealthReflection
         PropertyInfo? healthEffectsDamageEffectsProp = AccessTools.Property(
             typeof(HealthEffectsComponent),
             nameof(HealthEffectsComponent.DamageEffects));
+        FieldInfo? medKitItemField = AccessTools.Field(typeof(MedKitComponent), "Item");
+        if (medKitItemField != null && medKitItemField.FieldType != typeof(Item))
+        {
+            medKitItemField = null;
+        }
+
         FieldInfo? skillSurgeryReducePenaltyField = AccessTools.Field(
             typeof(SkillManager),
             nameof(SkillManager.SurgeryReducePenalty));
@@ -247,6 +268,7 @@ internal sealed class HealthReflection
             helperSpecsCacheField == null ||
             canBeHealedSetter == null ||
             healthEffectsDamageEffectsProp == null ||
+            medKitItemField == null ||
             skillSurgeryReducePenaltyField == null ||
             skillBuffValueField == null ||
             specCostField == null ||
@@ -262,6 +284,7 @@ internal sealed class HealthReflection
                 $"HelperBodyState={helperBodyStateField != null}, EffectsToHeal={helperEffectsToHealField != null}, " +
                 $"SpecsCache={helperSpecsCacheField != null}, CanBeHealedSetter={canBeHealedSetter != null}, " +
                 $"DamageEffectsProp={healthEffectsDamageEffectsProp != null}, " +
+                $"MedKitItem={medKitItemField != null}, " +
                 $"SurgeryReducePenalty={skillSurgeryReducePenaltyField != null}, SkillBuffValue={skillBuffValueField != null}, " +
                 $"SpecCost={specCostField != null}, SyncDestroyed={syncDestroyedMethod != null}, " +
                 $"SyncBodyHealth={syncBodyHealthMethod != null}.");
@@ -274,6 +297,7 @@ internal sealed class HealthReflection
             restoreBodyPartMethod,
             canApplyMethod,
             updateCacheMethod,
+            medKitBodyPartPriorityGetter,
             playerField,
             restoredEventField,
             baseBodyStateDictField,
@@ -287,6 +311,7 @@ internal sealed class HealthReflection
             helperSpecsCacheField,
             canBeHealedSetter,
             healthEffectsDamageEffectsProp,
+            medKitItemField,
             skillSurgeryReducePenaltyField,
             skillBuffValueField,
             specCostField,
@@ -338,6 +363,11 @@ internal sealed class HealthReflection
         }
 
         return SkillBuffValueField.GetValue(buff) is float value ? value : 0f;
+    }
+
+    public Item? GetMedKitItem(MedKitComponent medKit)
+    {
+        return MedKitItemField.GetValue(medKit) as Item;
     }
 
     public int GetSpecCost(object damageEffectSpec)

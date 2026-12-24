@@ -128,6 +128,76 @@ public static class VitalSurgeryPolicy
         return remaining;
     }
 
+    /// <summary>
+    /// Prepends missing enabled vital parts (Head, then Thorax) ahead of a surgical kit's
+    /// non-empty BodyPartPriority list without mutating the input array or duplicating entries
+    /// already placed by vanilla or other mods. Returns false when the array should stay untouched.
+    /// </summary>
+    public static bool TryBuildPrioritizedBodyParts(
+        int[]? existingPriority,
+        VitalSurgeryOptions options,
+        out int[] prioritized)
+    {
+        prioritized = Array.Empty<int>();
+
+        if (!options.PrioritizeVitalsOverLimbs ||
+            existingPriority == null ||
+            existingPriority.Length == 0)
+        {
+            return false;
+        }
+
+        int headIndex = Array.IndexOf(existingPriority, HeadOrdinal);
+        int thoraxIndex = Array.IndexOf(existingPriority, ThoraxOrdinal);
+
+        bool needHead = options.AllowHeadSurgery && headIndex < 0;
+        bool needThorax = options.AllowThoraxSurgery && thoraxIndex < 0;
+
+        if (!needHead && !needThorax)
+        {
+            return false;
+        }
+
+        int addedCount = (needHead ? 1 : 0) + (needThorax ? 1 : 0);
+        int[] result = new int[existingPriority.Length + addedCount];
+
+        if (needHead && needThorax)
+        {
+            result[0] = HeadOrdinal;
+            result[1] = ThoraxOrdinal;
+            Array.Copy(existingPriority, 0, result, 2, existingPriority.Length);
+        }
+        else if (needHead)
+        {
+            int insertIndex = thoraxIndex >= 0 ? thoraxIndex : 0;
+            if (insertIndex > 0)
+            {
+                Array.Copy(existingPriority, 0, result, 0, insertIndex);
+            }
+
+            result[insertIndex] = HeadOrdinal;
+            Array.Copy(existingPriority, insertIndex, result, insertIndex + 1, existingPriority.Length - insertIndex);
+        }
+        else if (headIndex >= 0)
+        {
+            int insertIndex = headIndex + 1;
+            Array.Copy(existingPriority, 0, result, 0, insertIndex);
+            result[insertIndex] = ThoraxOrdinal;
+            if (insertIndex < existingPriority.Length)
+            {
+                Array.Copy(existingPriority, insertIndex, result, insertIndex + 1, existingPriority.Length - insertIndex);
+            }
+        }
+        else
+        {
+            result[0] = ThoraxOrdinal;
+            Array.Copy(existingPriority, 0, result, 1, existingPriority.Length);
+        }
+
+        prioritized = result;
+        return true;
+    }
+
     private static float ClampUnit(float value)
     {
         if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)

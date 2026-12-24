@@ -45,11 +45,14 @@ public sealed class VitalSurgeryPlugin : BaseUnityPlugin
                 ?? throw new MissingMethodException(nameof(BodyPartHealHelperPatches), nameof(BodyPartHealHelperPatches.CanApplyPostfix));
             MethodInfo updateCachePostfix = AccessTools.Method(typeof(BodyPartHealHelperPatches), nameof(BodyPartHealHelperPatches.UpdateCachePostfix))
                 ?? throw new MissingMethodException(nameof(BodyPartHealHelperPatches), nameof(BodyPartHealHelperPatches.UpdateCachePostfix));
+            MethodInfo medKitPriorityPostfix = AccessTools.Method(typeof(MedKitPriorityPatch), nameof(MedKitPriorityPatch.Postfix))
+                ?? throw new MissingMethodException(nameof(MedKitPriorityPatch), nameof(MedKitPriorityPatch.Postfix));
 
             _harmony.Patch(reflection.ActiveHealthControllerCtor, postfix: new HarmonyMethod(ctorPostfix));
             _harmony.Patch(reflection.RestoreBodyPartMethod, prefix: new HarmonyMethod(restorePrefix));
             _harmony.Patch(reflection.CanApplyMethod, postfix: new HarmonyMethod(canApplyPostfix));
             _harmony.Patch(reflection.UpdateCacheMethod, postfix: new HarmonyMethod(updateCachePostfix));
+            _harmony.Patch(reflection.MedKitBodyPartPriorityGetter, postfix: new HarmonyMethod(medKitPriorityPostfix));
 
             Logger.LogInfo($"[{PluginInfo.Name}] Ready v{PluginInfo.Version}");
         }

@@ -10,6 +10,7 @@ Verified directly against SPT 4.1.x Mono (`EscapeFromTarkov_Data/Managed/Assembl
 | `BodyPartHealHelper.CanApply` | `(HealthEffectsComponent, MedKitComponent)` on nested obfuscated type | `(HealthEffectsComponent, MedKitComponent, float itemResourceUsageMultiplier)` on `BaseHealthController<T>+BodyPartHealHelper` — `[GenericSharedBody]` (`SPTIL009`), `rva=0x3E96410`, `sharedCount=1`, `pdata=present` | Postfix |
 | `BodyPartHealHelper.UpdateCache` | `(HealthEffectsComponent, MedKitComponent)` on nested obfuscated type | `(HealthEffectsComponent, MedKitComponent, float itemResourceUsageMultiplier)` on `BaseHealthController<T>+BodyPartHealHelper` — `[GenericSharedBody]` (`SPTIL009`), `rva=0x3E96830`, `sharedCount=1`, `pdata=present` | Postfix |
 | `ActiveHealthController..ctor` | `(Player, ProfileHealth, InventoryController, SkillManager)` | `(Player, HealthInfo, InventoryController, SkillManager)` | Postfix (registers `BodyPartHealHelper` -> owner controller in `ConditionalWeakTable`) |
+| `MedKitComponent.get_BodyPartPriority` | `() -> EBodyPart[]` (public non-generic) | `() -> Il2CppStructArray<EBodyPart>` (public non-generic; verify RVA via `spt-il2cpp-doctor` during `VitalSurgery.Spt50`) | Postfix (`Priority.High`, prepends enabled vitals for surgical kits only) |
 
 ## 2. Restoration Math & Clamping
 
@@ -30,8 +31,8 @@ Verified directly against SPT 4.1.x Mono (`EscapeFromTarkov_Data/Managed/Assembl
 - **Hold-hotbar limb selector (`HealingLimbSelector`):** `TryGetLimbsToHealByItem` iterates every `EBodyPart` (except `Common`) and checks `healthController.CanApplyItem(meds, part)` with no Head/Chest exclusion.
 - **Right-click Use & hotbar tap (`ItemUiContext.UseItem`, `InventoryScreenQuickAccessPanel`, `Player.SetQuickSlotItem`):** Calls `BodyPartsPriority(item, continuousHealEnabled)` then `ApplyItem`.
   - Both 4.1.x and 5.0 templates define `BodyPartPriority = ['Stomach', 'RightLeg', 'LeftLeg', 'RightArm', 'LeftArm']` for CMS and Surv12.
-  - When only Head or Thorax is blacked, `BodyPartsPriority` falls back to `EBodyPart.Common`, which resolves `Head` before `Chest` via `BodyPartHealHelper.CompareTo` enum order.
-  - When a listed limb is also blacked, quick-use prioritizes the listed limb first; players can still target Head/Thorax directly via drag-and-drop or the hold-wheel selector.
+  - With `Prioritize Vitals Over Limbs` enabled (default `true`), `MedKitPriorityPatch` (`Priority.High` Postfix on `MedKitComponent.get_BodyPartPriority()`) prepends missing enabled vitals (`Head`, then `Chest`) for surgical kits without mutating shared templates or overwriting custom orders that already list `Head`/`Chest`.
+  - When disabled, quick-use leaves the vanilla/modded `BodyPartPriority` array untouched (repairing listed limbs before Head/Thorax unless targeted directly via drag-and-drop or the hold-wheel selector).
 
 ## 4. SPT 4.1 Obfuscation vs. SPT 5.0 IL2CPP Constraints
 

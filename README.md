@@ -37,9 +37,10 @@ A lightweight, strictly client-side BepInEx mod for Single Player Tarkov (SPT 4.
 
 ## Installation (SPT 4.1.x)
 
-1. Build in Release mode (or grab a future release zip).
-2. Copy both `VitalSurgery.Spt41.dll` and `VitalSurgery.Core.dll` from `src/VitalSurgery.Spt41/bin/Release/netstandard2.1/` into:
+1. Download `VitalSurgery-1.0.0.zip` from the latest GitHub Release (or package it locally with `pwsh -File release.ps1 -PackageOnly`).
+2. Extract the archive into your SPT root folder so the files sit at:
    `<SPT_Root>/BepInEx/plugins/VitalSurgery/`
+   (`VitalSurgery.Spt41.dll`, `VitalSurgery.Core.dll`, and `LICENSE`)
 3. Launch the game and press `F12` to adjust toggles if desired.
 
 ## Building from Source
@@ -65,3 +66,7 @@ dotnet test VitalSurgery.sln -c Release --no-build
 ## How this is built
 
 AI writes the code; I handle the design, testing, and maintenance.
+
+## License
+
+Licensed under the [MIT License](LICENSE).

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="Vital Surgery">
+  <title>Vital Surgery</title>
+  <defs>
+    <clipPath id="vs-top">
+      <rect x="0" y="0" width="128" height="78" />
+    </clipPath>
+    <clipPath id="vs-bottom">
+      <rect x="0" y="78" width="128" height="50" />
+    </clipPath>
+  </defs>
+
+  <!-- Dog-tag body matching Loose Brass, SPT Data Diff & SPT IL2CPP Doctor -->
+  <rect x="20" y="10" width="88" height="108" rx="22" fill="#23282E" clip-path="url(#vs-top)" />
+  <rect x="20" y="10" width="88" height="108" rx="22" fill="#1B2822" clip-path="url(#vs-bottom)" />
+  <line x1="27" y1="78" x2="101" y2="78" stroke="#111518" stroke-width="2.5" />
+  <rect x="26" y="16" width="76" height="96" rx="17" stroke="#39424B" stroke-width="1.5" />
+  <rect x="20" y="10" width="88" height="108" rx="22" stroke="#D8A748" stroke-width="5" />
+  <circle cx="64" cy="24" r="5.5" fill="#111518" stroke="#D8A748" stroke-width="3.4" />
+
+  <!-- Subtle shadow beneath torso -->
+  <rect x="44" y="101.5" width="40" height="3" rx="1.5" fill="#111518" opacity="0.65" />
+
+  <!-- Head zone (blacked vital with coral-red alert border + green surgical restore cross) -->
+  <g id="vital-head">
+    <rect x="52.5" y="36.5" width="23" height="22" rx="10" fill="#161B20" stroke="#FF6B63" stroke-width="3.6" />
+    <path d="M57.2 42.5 A6.5 6.5 0 0 1 62 40.5" stroke="#9AA8B6" stroke-width="1.8" stroke-linecap="round" opacity="0.55" />
+    <rect x="62.2" y="42.5" width="3.6" height="10" rx="1.5" fill="#4CE066" />
+    <rect x="59" y="45.7" width="10" height="3.6" rx="1.5" fill="#4CE066" />
+  </g>
+
+  <!-- Thorax zone (blacked vital chest plate with coral-red alert border + bold green surgical cross) -->
+  <g id="vital-thorax">
+    <path d="M47 63.5 H81 C85.5 63.5 88.5 66.8 87.8 71.5 L85.2 94.5 C84.7 98.3 81.8 100.5 78 100.5 H50 C46.2 100.5 43.3 98.3 42.8 94.5 L40.2 71.5 C39.5 66.8 42.5 63.5 47 63.5 Z"
+          fill="#161B20" stroke="#FF6B63" stroke-width="3.6" stroke-linejoin="round" />
+    <path d="M46.5 69.5 L45.3 78.5" stroke="#9AA8B6" stroke-width="2" stroke-linecap="round" opacity="0.45" />
+    <rect x="60.5" y="70.5" width="7" height="23" rx="2.4" fill="#4CE066" />
+    <rect x="52.5" y="78.5" width="23" height="7" rx="2.4" fill="#4CE066" />
+  </g>
+</svg>

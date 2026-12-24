@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a bug, surgical kit issue, or mod conflict in Vital Surgery.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Include your SPT version, Vital Surgery version, active F12 settings, and `BepInEx/LogOutput.log` (with `Verbose Diagnostic Logging` enabled under F12 Advanced settings if possible).
+
+  - type: input
+    id: spt-version
+    attributes:
+      label: SPT Version
+      description: Shown in your SPT Launcher or server window title (e.g. 4.1.7).
+      placeholder: "4.1.7"
+    validations:
+      required: true
+
+  - type: input
+    id: mod-version
+    attributes:
+      label: Vital Surgery Version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened & Steps to Reproduce
+      description: Which surgical kit (CMS or Surv12), body part (Head or Thorax), and interaction method (drag-and-drop, limb wheel, right-click Use, quick-slot tap) were you using? List any other medical or health mods installed.
+      placeholder: "e.g. Head was blacked out by bleeding, pressed quick-slot for CMS with Prioritize Vitals Over Limbs enabled..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: BepInEx Log & F12 Settings (Optional)
+      description: Paste any `[VitalSurgery]` lines from `BepInEx/LogOutput.log` and note any non-default F12 settings.
+      render: text
+    validations:
+      required: false

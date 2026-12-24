@@ -31,12 +31,13 @@ $slnPath = [System.IO.Path]::Combine($repoRoot, "VitalSurgery.sln")
 $readmePath = [System.IO.Path]::Combine($repoRoot, "README.md")
 $changelogPath = [System.IO.Path]::Combine($repoRoot, "CHANGELOG.md")
 $licensePath = [System.IO.Path]::Combine($repoRoot, "LICENSE")
+$bugReportTemplatePath = [System.IO.Path]::Combine($repoRoot, ".github", "ISSUE_TEMPLATE", "bug_report.yml")
 $buildOutDir = [System.IO.Path]::Combine($repoRoot, "src", "VitalSurgery.Spt41", "bin", "Release", "netstandard2.1")
 
 $semverPattern = '^(\d+\.\d+\.\d+)$'
 $forgeGuidPattern = '^[a-z0-9-]+(\.[a-z0-9-]+)*$'
 
-foreach ($requiredPath in @($propsPath, $pluginInfoPath, $slnPath, $readmePath, $changelogPath, $licensePath)) {
+foreach ($requiredPath in @($propsPath, $pluginInfoPath, $slnPath, $readmePath, $changelogPath, $licensePath, $bugReportTemplatePath)) {
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "Required file not found: '$requiredPath'"
     }
@@ -78,6 +79,12 @@ $zipName = "VitalSurgery-$version.zip"
 $readmeText = [System.IO.File]::ReadAllText($readmePath, [System.Text.Encoding]::UTF8)
 if (-not $readmeText.Contains($zipName, [System.StringComparison]::Ordinal)) {
     throw "README.md does not reference expected archive filename '$zipName'."
+}
+
+$bugReportText = [System.IO.File]::ReadAllText($bugReportTemplatePath, [System.Text.Encoding]::UTF8)
+$bugVerMatch = [regex]::Match($bugReportText, '(?ms)^\s*id:\s*mod-version\s*\r?\n(?:(?!^\s*-\s*type:).)*?^\s*placeholder:\s*"([^"]+)"')
+if (-not $bugVerMatch.Success -or $bugVerMatch.Groups[1].Value.Trim() -ne $version) {
+    throw "bug_report.yml mod-version placeholder does not match '$version'."
 }
 
 $changelogText = [System.IO.File]::ReadAllText($changelogPath, [System.Text.Encoding]::UTF8)

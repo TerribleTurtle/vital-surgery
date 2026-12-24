@@ -45,6 +45,10 @@ internal sealed class HealthReflection
     public FieldInfo HelperSpecsCacheField { get; }
     public MethodInfo HelperCanBeHealedSetter { get; }
 
+    public PropertyInfo HealthEffectsDamageEffectsProperty { get; }
+    public FieldInfo SkillSurgeryReducePenaltyField { get; }
+    public FieldInfo SkillBuffValueField { get; }
+
     public FieldInfo SpecCostField { get; }
 
     public MethodInfo NetworkSyncDestroyedBodyPartMethod { get; }
@@ -68,6 +72,9 @@ internal sealed class HealthReflection
         FieldInfo helperEffectsToHealField,
         FieldInfo helperSpecsCacheField,
         MethodInfo helperCanBeHealedSetter,
+        PropertyInfo healthEffectsDamageEffectsProperty,
+        FieldInfo skillSurgeryReducePenaltyField,
+        FieldInfo skillBuffValueField,
         FieldInfo specCostField,
         MethodInfo networkSyncDestroyedBodyPartMethod,
         MethodInfo networkSyncBodyHealthMethod)
@@ -89,6 +96,9 @@ internal sealed class HealthReflection
         HelperEffectsToHealField = helperEffectsToHealField;
         HelperSpecsCacheField = helperSpecsCacheField;
         HelperCanBeHealedSetter = helperCanBeHealedSetter;
+        HealthEffectsDamageEffectsProperty = healthEffectsDamageEffectsProperty;
+        SkillSurgeryReducePenaltyField = skillSurgeryReducePenaltyField;
+        SkillBuffValueField = skillBuffValueField;
         SpecCostField = specCostField;
         NetworkSyncDestroyedBodyPartMethod = networkSyncDestroyedBodyPartMethod;
         NetworkSyncBodyHealthMethod = networkSyncBodyHealthMethod;
@@ -197,6 +207,20 @@ internal sealed class HealthReflection
         PropertyInfo? canBeHealedProp = closedHelperType.GetProperty("CanBeHealed", AnyInstance);
         MethodInfo? canBeHealedSetter = canBeHealedProp?.GetSetMethod(nonPublic: true);
 
+        PropertyInfo? healthEffectsDamageEffectsProp = AccessTools.Property(
+            typeof(HealthEffectsComponent),
+            nameof(HealthEffectsComponent.DamageEffects));
+        FieldInfo? skillSurgeryReducePenaltyField = AccessTools.Field(
+            typeof(SkillManager),
+            nameof(SkillManager.SurgeryReducePenalty));
+        FieldInfo? skillBuffValueField = skillSurgeryReducePenaltyField != null
+            ? AccessTools.Field(skillSurgeryReducePenaltyField.FieldType, "Value")
+            : null;
+        if (skillBuffValueField != null && skillBuffValueField.FieldType != typeof(float))
+        {
+            skillBuffValueField = null;
+        }
+
         Type? specType = helperSpecsCacheField?.FieldType.GetGenericArguments()[1];
         FieldInfo? specCostField = specType != null ? AccessTools.Field(specType, "Cost") : null;
         if (specCostField != null && specCostField.FieldType != typeof(int))
@@ -222,6 +246,9 @@ internal sealed class HealthReflection
             helperEffectsToHealField == null ||
             helperSpecsCacheField == null ||
             canBeHealedSetter == null ||
+            healthEffectsDamageEffectsProp == null ||
+            skillSurgeryReducePenaltyField == null ||
+            skillBuffValueField == null ||
             specCostField == null ||
             syncDestroyedMethod == null ||
             syncBodyHealthMethod == null)
@@ -234,6 +261,8 @@ internal sealed class HealthReflection
                 $"Health={stateHealthField != null}, HelperBodyPart={helperBodyPartField != null}, " +
                 $"HelperBodyState={helperBodyStateField != null}, EffectsToHeal={helperEffectsToHealField != null}, " +
                 $"SpecsCache={helperSpecsCacheField != null}, CanBeHealedSetter={canBeHealedSetter != null}, " +
+                $"DamageEffectsProp={healthEffectsDamageEffectsProp != null}, " +
+                $"SurgeryReducePenalty={skillSurgeryReducePenaltyField != null}, SkillBuffValue={skillBuffValueField != null}, " +
                 $"SpecCost={specCostField != null}, SyncDestroyed={syncDestroyedMethod != null}, " +
                 $"SyncBodyHealth={syncBodyHealthMethod != null}.");
             return false;
@@ -257,6 +286,9 @@ internal sealed class HealthReflection
             helperEffectsToHealField,
             helperSpecsCacheField,
             canBeHealedSetter,
+            healthEffectsDamageEffectsProp,
+            skillSurgeryReducePenaltyField,
+            skillBuffValueField,
             specCostField,
             syncDestroyedMethod,
             syncBodyHealthMethod);
@@ -292,6 +324,22 @@ internal sealed class HealthReflection
                player.AIData.IsAI;
     }
 
+    public float GetSurgeryReducePenalty(ActiveHealthController controller)
+    {
+        if (BaseSkillManagerField.GetValue(controller) is not SkillManager skills)
+        {
+            return 0f;
+        }
+
+        object? buff = SkillSurgeryReducePenaltyField.GetValue(skills);
+        if (buff == null)
+        {
+            return 0f;
+        }
+
+        return SkillBuffValueField.GetValue(buff) is float value ? value : 0f;
+    }
+
     public int GetSpecCost(object damageEffectSpec)
     {
         return (int)SpecCostField.GetValue(damageEffectSpec);
@@ -300,7 +348,7 @@ internal sealed class HealthReflection
     public bool TryGetDestroyedPartSpec(HealthEffectsComponent healthEffects, out object? spec)
     {
         spec = null;
-        if (healthEffects.DamageEffects is not IDictionary damageEffects)
+        if (HealthEffectsDamageEffectsProperty.GetValue(healthEffects) is not IDictionary damageEffects)
         {
             return false;
         }

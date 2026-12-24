@@ -224,7 +224,7 @@ internal static class SelfTestHelper
         }
 
         ActiveHealthController? health = player.ActiveHealthController;
-        if (health == null || !health.IsAlive)
+        if (health == null || !((IHealthController)health).IsAlive)
         {
             return false;
         }
@@ -237,14 +237,15 @@ internal static class SelfTestHelper
 
     private static string BleedBlackPlayerPart(ActiveHealthController playerHealth, EBodyPart bodyPart)
     {
-        if (!playerHealth.IsAlive)
+        IHealthController healthView = playerHealth;
+        if (!healthView.IsAlive)
         {
             string deadMsg = $"Skipped Player {bodyPart}: player is not alive.";
             VitalSurgeryPlugin.Log?.LogInfo($"[SelfTest] {deadMsg}");
             return deadMsg;
         }
 
-        if (playerHealth.IsBodyPartDestroyed(bodyPart))
+        if (healthView.IsBodyPartDestroyed(bodyPart))
         {
             string alreadyMsg = $"Player {bodyPart} is already blacked.";
             VitalSurgeryPlugin.Log?.LogInfo($"[SelfTest] {alreadyMsg}");
@@ -253,10 +254,10 @@ internal static class SelfTestHelper
 
         BleedBlackBodyPart(playerHealth, bodyPart);
 
-        ValueStruct afterHealth = playerHealth.GetBodyPartHealth(bodyPart, rounded: false);
-        bool destroyed = playerHealth.IsBodyPartDestroyed(bodyPart);
+        ValueStruct afterHealth = healthView.GetBodyPartHealth(bodyPart, rounded: false);
+        bool destroyed = healthView.IsBodyPartDestroyed(bodyPart);
         string msg =
-            $"Player {bodyPart} bleed-blacked (HP {afterHealth.Current:0.#}/{afterHealth.Maximum:0.#}, Destroyed={destroyed}, Alive={playerHealth.IsAlive}).";
+            $"Player {bodyPart} bleed-blacked (HP {afterHealth.Current:0.#}/{afterHealth.Maximum:0.#}, Destroyed={destroyed}, Alive={healthView.IsAlive}).";
         VitalSurgeryPlugin.Log?.LogInfo($"[SelfTest] {msg}");
         return msg;
     }
@@ -289,7 +290,7 @@ internal static class SelfTestHelper
             }
 
             ActiveHealthController? candidateHealth = candidate.ActiveHealthController;
-            if (candidateHealth == null || !candidateHealth.IsAlive)
+            if (candidateHealth == null || !((IHealthController)candidateHealth).IsAlive)
             {
                 continue;
             }
@@ -313,23 +314,25 @@ internal static class SelfTestHelper
         bool headApplied = TryBleedBlackIfIntact(nearestHealth, EBodyPart.Head);
         bool chestApplied = TryBleedBlackIfIntact(nearestHealth, EBodyPart.Chest);
 
-        string botName = nearestBot.Profile?.Info?.Nickname ?? nearestBot.Profile?.Id ?? "AI";
+        IHealthController botHealthView = nearestHealth;
+        string botName = nearestBot.Profile?.Nickname ?? nearestBot.Profile?.Id ?? "AI";
         float distanceMeters = Mathf.Sqrt(bestSqrDistance);
-        ValueStruct headHp = nearestHealth.GetBodyPartHealth(EBodyPart.Head, rounded: false);
-        ValueStruct chestHp = nearestHealth.GetBodyPartHealth(EBodyPart.Chest, rounded: false);
+        ValueStruct headHp = botHealthView.GetBodyPartHealth(EBodyPart.Head, rounded: false);
+        ValueStruct chestHp = botHealthView.GetBodyPartHealth(EBodyPart.Chest, rounded: false);
 
         string msg =
             $"AI '{botName}' ({distanceMeters:0.0}m): " +
             $"Head {(headApplied ? "bleed-blacked" : "already blacked")} ({headHp.Current:0.#}/{headHp.Maximum:0.#}), " +
             $"Thorax {(chestApplied ? "bleed-blacked" : "already blacked")} ({chestHp.Current:0.#}/{chestHp.Maximum:0.#}), " +
-            $"Alive={nearestHealth.IsAlive}.";
+            $"Alive={botHealthView.IsAlive}.";
         VitalSurgeryPlugin.Log?.LogInfo($"[SelfTest] {msg}");
         return msg;
     }
 
     private static bool TryBleedBlackIfIntact(ActiveHealthController controller, EBodyPart bodyPart)
     {
-        if (!controller.IsAlive || controller.IsBodyPartDestroyed(bodyPart))
+        IHealthController healthView = controller;
+        if (!healthView.IsAlive || healthView.IsBodyPartDestroyed(bodyPart))
         {
             return false;
         }
@@ -346,7 +349,7 @@ internal static class SelfTestHelper
 
     private static void ZeroBodyPartHealthForBleed(ActiveHealthController controller, EBodyPart bodyPart)
     {
-        ValueStruct current = controller.GetBodyPartHealth(bodyPart, rounded: false);
+        ValueStruct current = ((IHealthController)controller).GetBodyPartHealth(bodyPart, rounded: false);
         if (current.Current <= 0f)
         {
             return;

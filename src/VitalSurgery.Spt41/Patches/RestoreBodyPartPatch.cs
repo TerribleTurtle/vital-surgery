@@ -89,11 +89,7 @@ internal static class RestoreBodyPartPatch
                 return true;
             }
 
-            float surgerySkillReducePenalty = 0f;
-            if (reflection.BaseSkillManagerField.GetValue(__instance) is SkillManager skills)
-            {
-                surgerySkillReducePenalty = (float)skills.SurgeryReducePenalty;
-            }
+            float surgerySkillReducePenalty = reflection.GetSurgeryReducePenalty(__instance);
 
             float restoredMax = VitalSurgeryPolicy.ComputeRestoredMaxHealth(
                 previousHealth.Maximum,

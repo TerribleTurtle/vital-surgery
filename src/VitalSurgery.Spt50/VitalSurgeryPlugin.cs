@@ -25,7 +25,6 @@ public sealed class VitalSurgeryPlugin : BasePlugin
         try
         {
             PluginConfig = new VitalSurgeryConfig(Config);
-            HealthContext.Initialize();
 
             _onGameWorldDisposed = DelegateSupport.ConvertDelegate<Il2CppSystem.Action>(new Action(OnGameWorldDisposed));
             GameWorld.add_OnDispose(_onGameWorldDisposed);
@@ -58,7 +57,6 @@ public sealed class VitalSurgeryPlugin : BasePlugin
 
         _harmony?.UnpatchSelf();
         _harmony = null;
-        HealthContext.Clear();
         SelfTestHelper.ResetAllState();
         PluginConfig = null;
         PluginLog = null;
@@ -66,7 +64,6 @@ public sealed class VitalSurgeryPlugin : BasePlugin
 
     private static void OnGameWorldDisposed()
     {
-        HealthContext.Clear();
         SelfTestHelper.ResetRaidState();
     }
 }

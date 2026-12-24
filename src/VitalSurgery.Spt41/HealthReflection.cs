@@ -4,110 +4,141 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
 using BepInEx.Logging;
+using Comfort.Common;
 using EFT;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
+using EFT.NetworkPackets;
+using EFT.UI;
+using EFT.UI.Health;
 using HarmonyLib;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using VitalSurgery.Core;
 
 namespace VitalSurgery.Spt41;
 
 /// <summary>
-/// Resolves obfuscated SPT 4.1.x health controller types, fields, and methods structurally
-/// without hardcoding GClass/unicode identifiers or using Harmony transpilers.
+/// Resolves SPT 4.1.x non-generic health and UI targets structurally without patching any
+/// generic BaseHealthController&lt;T&gt; or BodyPartHealHelper methods (avoiding Mono shared-generic
+/// JIT crashes when OfflineHealthController runs out of raid).
 /// </summary>
 internal sealed class HealthReflection
 {
     private const BindingFlags AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    private const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-    private readonly ConditionalWeakTable<object, ActiveHealthController> _helperOwners = new();
-
-    public Type ClosedHelperType { get; }
-
-    public ConstructorInfo ActiveHealthControllerCtor { get; }
     public MethodInfo RestoreBodyPartMethod { get; }
-    public MethodInfo CanApplyMethod { get; }
-    public MethodInfo UpdateCacheMethod { get; }
+    public MethodInfo DoMedEffectMethod { get; }
+    public MethodInfo PlayerApplyItemMethod { get; }
+    public MethodInfo SwitcherIsInteractiveMethod { get; }
+    public MethodInfo UiContextUseItemMethod { get; }
+    public MethodInfo HealthBarOnPointerEnterMethod { get; }
+    public MethodInfo HealingSelectorTryGetLimbsMethod { get; }
+    public MethodInfo PlayerSetQuickSlotItemMethod { get; }
     public MethodInfo MedKitBodyPartPriorityGetter { get; }
 
     public FieldInfo PlayerField { get; }
     public FieldInfo BodyPartRestoredEventField { get; }
     public FieldInfo BaseBodyStateDictField { get; }
-    public FieldInfo BaseHealHelperDictField { get; }
     public FieldInfo BaseSkillManagerField { get; }
+    public FieldInfo? BaseSettingsField { get; }
 
     public FieldInfo BodyPartStateIsDestroyedField { get; }
     public FieldInfo BodyPartStateHealthField { get; }
 
-    public FieldInfo HelperBodyPartField { get; }
-    public FieldInfo HelperBodyStateField { get; }
-    public FieldInfo HelperEffectsToHealField { get; }
-    public FieldInfo HelperSpecsCacheField { get; }
-    public MethodInfo HelperCanBeHealedSetter { get; }
-
     public PropertyInfo HealthEffectsDamageEffectsProperty { get; }
     public FieldInfo MedKitItemField { get; }
     public FieldInfo SkillSurgeryReducePenaltyField { get; }
+    public FieldInfo? SkillSurgerySpeedField { get; }
     public FieldInfo SkillBuffValueField { get; }
-
     public FieldInfo SpecCostField { get; }
 
     public MethodInfo NetworkSyncDestroyedBodyPartMethod { get; }
     public MethodInfo NetworkSyncBodyHealthMethod { get; }
+    public MethodInfo AddMedEffectMethod { get; }
+    public Type MedEffectType { get; }
+    public MethodInfo MedEffectInitMethod { get; }
+
+    public FieldInfo SwitcherHealthControllerField { get; }
+    public FieldInfo SwitcherItemField { get; }
+    public FieldInfo UiContextHealthControllerField { get; }
+    public FieldInfo HealthBarHealthControllerField { get; }
+    public FieldInfo HealthBarBodyPartField { get; }
+    public FieldInfo HealthBarAnimatorField { get; }
+    public int HealthBarHighlightedHash { get; }
 
     private HealthReflection(
-        Type closedHelperType,
-        ConstructorInfo activeHealthControllerCtor,
         MethodInfo restoreBodyPartMethod,
-        MethodInfo canApplyMethod,
-        MethodInfo updateCacheMethod,
+        MethodInfo doMedEffectMethod,
+        MethodInfo playerApplyItemMethod,
+        MethodInfo switcherIsInteractiveMethod,
+        MethodInfo uiContextUseItemMethod,
+        MethodInfo healthBarOnPointerEnterMethod,
+        MethodInfo healingSelectorTryGetLimbsMethod,
+        MethodInfo playerSetQuickSlotItemMethod,
         MethodInfo medKitBodyPartPriorityGetter,
         FieldInfo playerField,
         FieldInfo bodyPartRestoredEventField,
         FieldInfo baseBodyStateDictField,
-        FieldInfo baseHealHelperDictField,
         FieldInfo baseSkillManagerField,
+        FieldInfo? baseSettingsField,
         FieldInfo bodyPartStateIsDestroyedField,
         FieldInfo bodyPartStateHealthField,
-        FieldInfo helperBodyPartField,
-        FieldInfo helperBodyStateField,
-        FieldInfo helperEffectsToHealField,
-        FieldInfo helperSpecsCacheField,
-        MethodInfo helperCanBeHealedSetter,
         PropertyInfo healthEffectsDamageEffectsProperty,
         FieldInfo medKitItemField,
         FieldInfo skillSurgeryReducePenaltyField,
+        FieldInfo? skillSurgerySpeedField,
         FieldInfo skillBuffValueField,
         FieldInfo specCostField,
         MethodInfo networkSyncDestroyedBodyPartMethod,
-        MethodInfo networkSyncBodyHealthMethod)
+        MethodInfo networkSyncBodyHealthMethod,
+        MethodInfo addMedEffectMethod,
+        Type medEffectType,
+        MethodInfo medEffectInitMethod,
+        FieldInfo switcherHealthControllerField,
+        FieldInfo switcherItemField,
+        FieldInfo uiContextHealthControllerField,
+        FieldInfo healthBarHealthControllerField,
+        FieldInfo healthBarBodyPartField,
+        FieldInfo healthBarAnimatorField,
+        int healthBarHighlightedHash)
     {
-        ClosedHelperType = closedHelperType;
-        ActiveHealthControllerCtor = activeHealthControllerCtor;
         RestoreBodyPartMethod = restoreBodyPartMethod;
-        CanApplyMethod = canApplyMethod;
-        UpdateCacheMethod = updateCacheMethod;
+        DoMedEffectMethod = doMedEffectMethod;
+        PlayerApplyItemMethod = playerApplyItemMethod;
+        SwitcherIsInteractiveMethod = switcherIsInteractiveMethod;
+        UiContextUseItemMethod = uiContextUseItemMethod;
+        HealthBarOnPointerEnterMethod = healthBarOnPointerEnterMethod;
+        HealingSelectorTryGetLimbsMethod = healingSelectorTryGetLimbsMethod;
+        PlayerSetQuickSlotItemMethod = playerSetQuickSlotItemMethod;
         MedKitBodyPartPriorityGetter = medKitBodyPartPriorityGetter;
         PlayerField = playerField;
         BodyPartRestoredEventField = bodyPartRestoredEventField;
         BaseBodyStateDictField = baseBodyStateDictField;
-        BaseHealHelperDictField = baseHealHelperDictField;
         BaseSkillManagerField = baseSkillManagerField;
+        BaseSettingsField = baseSettingsField;
         BodyPartStateIsDestroyedField = bodyPartStateIsDestroyedField;
         BodyPartStateHealthField = bodyPartStateHealthField;
-        HelperBodyPartField = helperBodyPartField;
-        HelperBodyStateField = helperBodyStateField;
-        HelperEffectsToHealField = helperEffectsToHealField;
-        HelperSpecsCacheField = helperSpecsCacheField;
-        HelperCanBeHealedSetter = helperCanBeHealedSetter;
         HealthEffectsDamageEffectsProperty = healthEffectsDamageEffectsProperty;
         MedKitItemField = medKitItemField;
         SkillSurgeryReducePenaltyField = skillSurgeryReducePenaltyField;
+        SkillSurgerySpeedField = skillSurgerySpeedField;
         SkillBuffValueField = skillBuffValueField;
         SpecCostField = specCostField;
         NetworkSyncDestroyedBodyPartMethod = networkSyncDestroyedBodyPartMethod;
         NetworkSyncBodyHealthMethod = networkSyncBodyHealthMethod;
+        AddMedEffectMethod = addMedEffectMethod;
+        MedEffectType = medEffectType;
+        MedEffectInitMethod = medEffectInitMethod;
+        SwitcherHealthControllerField = switcherHealthControllerField;
+        SwitcherItemField = switcherItemField;
+        UiContextHealthControllerField = uiContextHealthControllerField;
+        HealthBarHealthControllerField = healthBarHealthControllerField;
+        HealthBarBodyPartField = healthBarBodyPartField;
+        HealthBarAnimatorField = healthBarAnimatorField;
+        HealthBarHighlightedHash = healthBarHighlightedHash;
     }
 
     public static bool TryResolve(ManualLogSource log, out HealthReflection? resolved)
@@ -124,30 +155,41 @@ internal sealed class HealthReflection
 
         Type[] baseGenericArgs = baseType.GetGenericArguments();
 
-        ConstructorInfo[] ahcCtors = ahcType
-            .GetConstructors(AnyInstance)
-            .Where(c =>
-            {
-                ParameterInfo[] p = c.GetParameters();
-                return p.Length == 4 && p[0].ParameterType == typeof(Player) && p[3].ParameterType == typeof(SkillManager);
-            })
-            .ToArray();
-        ConstructorInfo? ahcCtor = ahcCtors.Length == 1 ? ahcCtors[0] : null;
-        if (ahcCtor == null)
-        {
-            log.LogError("Failed to resolve unique ActiveHealthController(Player, ..., SkillManager) constructor.");
-            return false;
-        }
-
         MethodInfo? restoreBodyPartMethod = AccessTools.Method(
             ahcType,
             nameof(ActiveHealthController.RestoreBodyPart),
             new[] { typeof(EBodyPart), typeof(float) });
-        if (restoreBodyPartMethod == null)
-        {
-            log.LogError("Failed to resolve ActiveHealthController.RestoreBodyPart(EBodyPart, float).");
-            return false;
-        }
+        MethodInfo? doMedEffectMethod = AccessTools.Method(
+            ahcType,
+            nameof(ActiveHealthController.DoMedEffect),
+            new[] { typeof(Item), typeof(EBodyPart), typeof(float?) });
+        MethodInfo? playerApplyItemMethod = AccessTools.Method(
+            typeof(PlayerHealthController),
+            nameof(PlayerHealthController.ApplyItem),
+            new[] { typeof(Item), typeof(OneAndList<EBodyPart>), typeof(float?) });
+        MethodInfo? switcherIsInteractiveMethod = AccessTools.Method(
+            typeof(ItemContextInteractionsSwitcher),
+            nameof(ItemContextInteractionsSwitcher.IsInteractive),
+            new[] { typeof(EItemInfoButton) });
+        MethodInfo? uiContextUseItemMethod = AccessTools.Method(
+            typeof(ItemUiContext),
+            nameof(ItemUiContext.UseItem),
+            new[] { typeof(Item) });
+        MethodInfo? healthBarOnPointerEnterMethod = AccessTools.Method(
+            typeof(HealthBarButton),
+            nameof(HealthBarButton.OnPointerEnter),
+            new[] { typeof(PointerEventData) });
+        MethodInfo? healingSelectorTryGetLimbsMethod = AccessTools.Method(
+            typeof(HealingLimbSelector),
+            nameof(HealingLimbSelector.TryGetLimbsToHealByItem),
+            new[] { typeof(Item), typeof(IHealthController), typeof(List<EBodyPart>).MakeByRefType() });
+        MethodInfo? playerSetQuickSlotItemMethod = AccessTools.Method(
+            typeof(Player),
+            nameof(Player.SetQuickSlotItem),
+            new[] { typeof(EBoundItem), typeof(Callback<IHandsController>) });
+        MethodInfo? medKitBodyPartPriorityGetter = AccessTools.PropertyGetter(
+            typeof(MedKitComponent),
+            nameof(MedKitComponent.BodyPartPriority));
 
         Type? openBodyPartStateType = baseType.GetNestedType("BodyPartState", BindingFlags.Public | BindingFlags.NonPublic);
         if (openBodyPartStateType == null)
@@ -158,69 +200,16 @@ internal sealed class HealthReflection
 
         Type closedBodyPartStateType = CloseNestedGeneric(openBodyPartStateType, baseGenericArgs);
 
-        Type? openHelperType = baseType
-            .GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
-            .FirstOrDefault(t =>
-                t.GetMethod("CanApply", AnyInstance) != null &&
-                t.GetMethod("UpdateCache", AnyInstance) != null);
-        if (openHelperType == null)
-        {
-            log.LogError("Failed to resolve nested BodyPartHealHelper type on base health controller.");
-            return false;
-        }
-
-        Type closedHelperType = CloseNestedGeneric(openHelperType, baseGenericArgs);
-
-        MethodInfo? canApplyMethod = AccessTools.Method(
-            closedHelperType,
-            "CanApply",
-            new[] { typeof(HealthEffectsComponent), typeof(MedKitComponent) });
-        MethodInfo? updateCacheMethod = AccessTools.Method(
-            closedHelperType,
-            "UpdateCache",
-            new[] { typeof(HealthEffectsComponent), typeof(MedKitComponent) });
-        if (canApplyMethod == null || updateCacheMethod == null)
-        {
-            log.LogError("Failed to resolve BodyPartHealHelper.CanApply or UpdateCache(HealthEffectsComponent, MedKitComponent).");
-            return false;
-        }
-
-        MethodInfo? medKitBodyPartPriorityGetter = AccessTools.PropertyGetter(
-            typeof(MedKitComponent),
-            nameof(MedKitComponent.BodyPartPriority));
-        if (medKitBodyPartPriorityGetter == null)
-        {
-            log.LogError("Failed to resolve MedKitComponent.BodyPartPriority getter.");
-            return false;
-        }
-
         FieldInfo? playerField = AccessTools.Field(ahcType, "Player");
         FieldInfo? restoredEventField = AccessTools.Field(ahcType, nameof(ActiveHealthController.BodyPartRestoredEvent));
 
         Type expectedBodyStateDictType = typeof(Dictionary<,>).MakeGenericType(typeof(EBodyPart), closedBodyPartStateType);
-        Type expectedHealHelperDictType = typeof(Dictionary<,>).MakeGenericType(typeof(EBodyPart), closedHelperType);
         FieldInfo? baseBodyStateDictField = FindUniqueFieldByType(baseType, expectedBodyStateDictType);
-        FieldInfo? baseHealHelperDictField = FindUniqueFieldByType(baseType, expectedHealHelperDictType);
         FieldInfo? baseSkillManagerField = FindUniqueFieldByType(baseType, typeof(SkillManager));
+        FieldInfo? baseSettingsField = baseType.GetField("_settings", AnyStatic);
 
         FieldInfo? stateIsDestroyedField = AccessTools.Field(closedBodyPartStateType, "IsDestroyed");
         FieldInfo? stateHealthField = AccessTools.Field(closedBodyPartStateType, "Health");
-
-        FieldInfo? helperBodyPartField = AccessTools.Field(closedHelperType, "BodyPart");
-        FieldInfo? helperBodyStateField = FindUniqueFieldByType(closedHelperType, closedBodyPartStateType);
-        FieldInfo? helperEffectsToHealField = FindUniqueFieldByType(closedHelperType, typeof(List<EDamageEffectType>));
-
-        FieldInfo[] specsCacheMatches = closedHelperType
-            .GetFields(AnyInstance)
-            .Where(f =>
-                f.FieldType.IsGenericType &&
-                f.FieldType.GetGenericTypeDefinition() == typeof(Dictionary<,>) &&
-                f.FieldType.GetGenericArguments()[0] == typeof(EDamageEffectType))
-            .ToArray();
-        FieldInfo? helperSpecsCacheField = specsCacheMatches.Length == 1 ? specsCacheMatches[0] : null;
-
-        PropertyInfo? canBeHealedProp = closedHelperType.GetProperty("CanBeHealed", AnyInstance);
-        MethodInfo? canBeHealedSetter = canBeHealedProp?.GetSetMethod(nonPublic: true);
 
         PropertyInfo? healthEffectsDamageEffectsProp = AccessTools.Property(
             typeof(HealthEffectsComponent),
@@ -234,6 +223,9 @@ internal sealed class HealthReflection
         FieldInfo? skillSurgeryReducePenaltyField = AccessTools.Field(
             typeof(SkillManager),
             nameof(SkillManager.SurgeryReducePenalty));
+        FieldInfo? skillSurgerySpeedField = AccessTools.Field(
+            typeof(SkillManager),
+            nameof(SkillManager.SurgerySpeed));
         FieldInfo? skillBuffValueField = skillSurgeryReducePenaltyField != null
             ? AccessTools.Field(skillSurgeryReducePenaltyField.FieldType, "Value")
             : null;
@@ -242,104 +234,150 @@ internal sealed class HealthReflection
             skillBuffValueField = null;
         }
 
-        Type? specType = helperSpecsCacheField?.FieldType.GetGenericArguments()[1];
+        Type? specType = healthEffectsDamageEffectsProp?.PropertyType.IsGenericType == true
+            ? healthEffectsDamageEffectsProp.PropertyType.GetGenericArguments()[1]
+            : null;
         FieldInfo? specCostField = specType != null ? AccessTools.Field(specType, "Cost") : null;
         if (specCostField != null && specCostField.FieldType != typeof(int))
         {
             specCostField = null;
         }
 
-        ResolveNetworkSyncMethods(
-            ahcType,
-            restoreBodyPartMethod,
-            out MethodInfo? syncDestroyedMethod,
-            out MethodInfo? syncBodyHealthMethod);
+        Type? medEffectType = ahcType.GetNestedType("MedEffect", BindingFlags.Public | BindingFlags.NonPublic);
+        MethodInfo? medEffectInitMethod = medEffectType != null
+            ? AccessTools.Method(medEffectType, "Init", new[] { typeof(Item), typeof(float) })
+            : null;
+        MethodInfo? openAddEffectMethod = ahcType
+            .GetMethods(AnyInstance)
+            .FirstOrDefault(m =>
+                m.Name == "AddEffect" &&
+                m.IsGenericMethodDefinition &&
+                m.GetGenericArguments().Length == 1 &&
+                m.GetParameters().Length == 6 &&
+                m.GetParameters()[0].ParameterType == typeof(EBodyPart));
+        MethodInfo? addMedEffectMethod = openAddEffectMethod != null && medEffectType != null
+            ? openAddEffectMethod.MakeGenericMethod(medEffectType)
+            : null;
 
-        if (playerField == null ||
+        FieldInfo? switcherHealthControllerField = AccessTools.Field(typeof(ItemContextInteractionsSwitcher), "_healthController")
+            ?? FindUniqueFieldByType(typeof(ItemContextInteractionsSwitcher), typeof(IHealthController));
+        FieldInfo? switcherItemField = AccessTools.Field(typeof(ItemContextInteractionsSwitcher), "_item")
+            ?? FindUniqueFieldByType(typeof(ItemContextInteractionsSwitcher), typeof(Item));
+        FieldInfo? uiContextHealthControllerField = AccessTools.Field(typeof(ItemUiContext), "_healthController")
+            ?? FindUniqueFieldByType(typeof(ItemUiContext), typeof(IHealthController));
+        FieldInfo? healthBarHealthControllerField = AccessTools.Field(typeof(HealthBarButton), "_healthController")
+            ?? FindUniqueFieldByType(typeof(HealthBarButton), typeof(IHealthController));
+        FieldInfo? healthBarBodyPartField = AccessTools.Field(typeof(HealthBarButton), "_bodyPart")
+            ?? FindUniqueFieldByType(typeof(HealthBarButton), typeof(EBodyPart));
+        FieldInfo? healthBarAnimatorField = AccessTools.Field(typeof(HealthBarButton), "_animator")
+            ?? FindUniqueFieldByType(typeof(HealthBarButton), typeof(Animator));
+
+        int highlightedHash = Animator.StringToHash("Highlighted");
+        FieldInfo? highlightedField = typeof(HealthBarButton).GetField("_highlighted", AnyStatic);
+        if (highlightedField != null && highlightedField.GetValue(null) is int resolvedHash)
+        {
+            highlightedHash = resolvedHash;
+        }
+
+        MethodInfo? syncDestroyedMethod = null;
+        MethodInfo? syncBodyHealthMethod = null;
+        if (restoreBodyPartMethod != null)
+        {
+            ResolveNetworkSyncMethods(
+                ahcType,
+                restoreBodyPartMethod,
+                out syncDestroyedMethod,
+                out syncBodyHealthMethod);
+        }
+
+        if (restoreBodyPartMethod == null ||
+            doMedEffectMethod == null ||
+            playerApplyItemMethod == null ||
+            switcherIsInteractiveMethod == null ||
+            uiContextUseItemMethod == null ||
+            healthBarOnPointerEnterMethod == null ||
+            healingSelectorTryGetLimbsMethod == null ||
+            playerSetQuickSlotItemMethod == null ||
+            medKitBodyPartPriorityGetter == null ||
+            playerField == null ||
             restoredEventField == null ||
             baseBodyStateDictField == null ||
-            baseHealHelperDictField == null ||
             baseSkillManagerField == null ||
             stateIsDestroyedField == null ||
             stateHealthField == null ||
-            helperBodyPartField == null ||
-            helperBodyStateField == null ||
-            helperEffectsToHealField == null ||
-            helperSpecsCacheField == null ||
-            canBeHealedSetter == null ||
             healthEffectsDamageEffectsProp == null ||
             medKitItemField == null ||
             skillSurgeryReducePenaltyField == null ||
             skillBuffValueField == null ||
             specCostField == null ||
             syncDestroyedMethod == null ||
-            syncBodyHealthMethod == null)
+            syncBodyHealthMethod == null ||
+            addMedEffectMethod == null ||
+            medEffectType == null ||
+            medEffectInitMethod == null ||
+            switcherHealthControllerField == null ||
+            switcherItemField == null ||
+            uiContextHealthControllerField == null ||
+            healthBarHealthControllerField == null ||
+            healthBarBodyPartField == null ||
+            healthBarAnimatorField == null)
         {
             log.LogError(
                 $"VitalSurgery reflection incomplete: " +
-                $"Player={playerField != null}, RestoredEvent={restoredEventField != null}, " +
-                $"BodyStateDict={baseBodyStateDictField != null}, HealHelperDict={baseHealHelperDictField != null}, " +
+                $"Restore={restoreBodyPartMethod != null}, DoMedEffect={doMedEffectMethod != null}, " +
+                $"ApplyItem={playerApplyItemMethod != null}, IsInteractive={switcherIsInteractiveMethod != null}, " +
+                $"UseItem={uiContextUseItemMethod != null}, OnPointerEnter={healthBarOnPointerEnterMethod != null}, " +
+                $"TryGetLimbs={healingSelectorTryGetLimbsMethod != null}, SetQuickSlot={playerSetQuickSlotItemMethod != null}, " +
+                $"Priority={medKitBodyPartPriorityGetter != null}, Player={playerField != null}, " +
+                $"RestoredEvent={restoredEventField != null}, BodyStateDict={baseBodyStateDictField != null}, " +
                 $"SkillManager={baseSkillManagerField != null}, IsDestroyed={stateIsDestroyedField != null}, " +
-                $"Health={stateHealthField != null}, HelperBodyPart={helperBodyPartField != null}, " +
-                $"HelperBodyState={helperBodyStateField != null}, EffectsToHeal={helperEffectsToHealField != null}, " +
-                $"SpecsCache={helperSpecsCacheField != null}, CanBeHealedSetter={canBeHealedSetter != null}, " +
-                $"DamageEffectsProp={healthEffectsDamageEffectsProp != null}, " +
-                $"MedKitItem={medKitItemField != null}, " +
-                $"SurgeryReducePenalty={skillSurgeryReducePenaltyField != null}, SkillBuffValue={skillBuffValueField != null}, " +
-                $"SpecCost={specCostField != null}, SyncDestroyed={syncDestroyedMethod != null}, " +
-                $"SyncBodyHealth={syncBodyHealthMethod != null}.");
+                $"Health={stateHealthField != null}, DamageEffects={healthEffectsDamageEffectsProp != null}, " +
+                $"MedKitItem={medKitItemField != null}, SurgeryReduce={skillSurgeryReducePenaltyField != null}, " +
+                $"SkillBuffValue={skillBuffValueField != null}, SpecCost={specCostField != null}, " +
+                $"SyncDestroyed={syncDestroyedMethod != null}, SyncBodyHealth={syncBodyHealthMethod != null}, " +
+                $"AddMedEffect={addMedEffectMethod != null}, MedEffectInit={medEffectInitMethod != null}, " +
+                $"SwitcherFields={switcherHealthControllerField != null && switcherItemField != null}, " +
+                $"UiContextHC={uiContextHealthControllerField != null}, " +
+                $"HealthBarFields={healthBarHealthControllerField != null && healthBarBodyPartField != null && healthBarAnimatorField != null}.");
             return false;
         }
 
         resolved = new HealthReflection(
-            closedHelperType,
-            ahcCtor,
             restoreBodyPartMethod,
-            canApplyMethod,
-            updateCacheMethod,
+            doMedEffectMethod,
+            playerApplyItemMethod,
+            switcherIsInteractiveMethod,
+            uiContextUseItemMethod,
+            healthBarOnPointerEnterMethod,
+            healingSelectorTryGetLimbsMethod,
+            playerSetQuickSlotItemMethod,
             medKitBodyPartPriorityGetter,
             playerField,
             restoredEventField,
             baseBodyStateDictField,
-            baseHealHelperDictField,
             baseSkillManagerField,
+            baseSettingsField,
             stateIsDestroyedField,
             stateHealthField,
-            helperBodyPartField,
-            helperBodyStateField,
-            helperEffectsToHealField,
-            helperSpecsCacheField,
-            canBeHealedSetter,
             healthEffectsDamageEffectsProp,
             medKitItemField,
             skillSurgeryReducePenaltyField,
+            skillSurgerySpeedField,
             skillBuffValueField,
             specCostField,
             syncDestroyedMethod,
-            syncBodyHealthMethod);
+            syncBodyHealthMethod,
+            addMedEffectMethod,
+            medEffectType,
+            medEffectInitMethod,
+            switcherHealthControllerField,
+            switcherItemField,
+            uiContextHealthControllerField,
+            healthBarHealthControllerField,
+            healthBarBodyPartField,
+            healthBarAnimatorField,
+            highlightedHash);
         return true;
-    }
-
-    public void RegisterHelpersForController(ActiveHealthController controller)
-    {
-        if (BaseHealHelperDictField.GetValue(controller) is not IDictionary helperDict)
-        {
-            return;
-        }
-
-        foreach (object? helper in helperDict.Values)
-        {
-            if (helper != null && helper.GetType() == ClosedHelperType)
-            {
-                _helperOwners.Remove(helper);
-                _helperOwners.Add(helper, controller);
-            }
-        }
-    }
-
-    public bool TryGetHelperOwner(object helper, out ActiveHealthController? owner)
-    {
-        return _helperOwners.TryGetValue(helper, out owner);
     }
 
     public bool IsAiController(ActiveHealthController controller)
@@ -357,6 +395,23 @@ internal sealed class HealthReflection
         }
 
         object? buff = SkillSurgeryReducePenaltyField.GetValue(skills);
+        if (buff == null)
+        {
+            return 0f;
+        }
+
+        return SkillBuffValueField.GetValue(buff) is float value ? value : 0f;
+    }
+
+    public float GetSurgerySpeedBonus(ActiveHealthController controller)
+    {
+        if (SkillSurgerySpeedField == null ||
+            BaseSkillManagerField.GetValue(controller) is not SkillManager skills)
+        {
+            return 0f;
+        }
+
+        object? buff = SkillSurgerySpeedField.GetValue(skills);
         if (buff == null)
         {
             return 0f;
@@ -390,6 +445,169 @@ internal sealed class HealthReflection
 
         spec = damageEffects[EDamageEffectType.DestroyedPart];
         return spec != null;
+    }
+
+    public bool TryResolveVitalSurgeryTarget(
+        ActiveHealthController controller,
+        Item? item,
+        EBodyPart requestedPart,
+        VitalSurgeryOptions options,
+        out EBodyPart resolvedPart)
+    {
+        resolvedPart = default;
+
+        if (item == null ||
+            !((IHealthController)controller).IsAlive ||
+            IsAiController(controller) ||
+            !controller.ReadyToApplyItem(item).Succeed)
+        {
+            return false;
+        }
+
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        if (healthEffects == null || !TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
+        {
+            return false;
+        }
+
+        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+        bool hasMedKit = medKit != null;
+        float resource = medKit != null ? medKit.HpResource : 0f;
+        float specCost = GetSpecCost(spec);
+        if (!VitalSurgeryPolicy.CanAffordDestroyedPart(
+                hasDestroyedPartSpec: true,
+                hasMedKit: hasMedKit,
+                initialKitResource: resource,
+                remainingResource: resource,
+                specCost: specCost))
+        {
+            return false;
+        }
+
+        IHealthController healthView = controller;
+        if (requestedPart == EBodyPart.Common)
+        {
+            int[]? priorityOrdinals = null;
+            EBodyPart[]? rawPriority = medKit?.BodyPartPriority;
+            if (rawPriority != null && rawPriority.Length > 0)
+            {
+                priorityOrdinals = new int[rawPriority.Length];
+                for (int i = 0; i < rawPriority.Length; i++)
+                {
+                    priorityOrdinals[i] = (int)rawPriority[i];
+                }
+            }
+
+            bool headDestroyed = healthView.IsBodyPartDestroyed(EBodyPart.Head);
+            bool chestDestroyed = healthView.IsBodyPartDestroyed(EBodyPart.Chest);
+            if (!VitalSurgeryPolicy.TrySelectVitalTarget(
+                    headDestroyed,
+                    chestDestroyed,
+                    priorityOrdinals,
+                    options,
+                    out VitalBodyPart selected))
+            {
+                return false;
+            }
+
+            resolvedPart = selected == VitalBodyPart.Head ? EBodyPart.Head : EBodyPart.Chest;
+            return true;
+        }
+
+        if (!VitalSurgeryPolicy.TryMapVitalBodyPart((int)requestedPart, out VitalBodyPart vitalPart))
+        {
+            return false;
+        }
+
+        if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options))
+        {
+            return false;
+        }
+
+        if (!healthView.IsBodyPartDestroyed(requestedPart))
+        {
+            return false;
+        }
+
+        resolvedPart = requestedPart;
+        return true;
+    }
+
+    public IHealthEffect? StartVitalMedEffect(ActiveHealthController controller, Meds meds, EBodyPart targetPart)
+    {
+        float startDelay = ResolveMedEffectStartDelay(meds);
+        float useTime = meds.HealthEffectsComponent.UseTimeFor(targetPart);
+        ValueStruct partHealth = ((IHealthController)controller).GetBodyPartHealth(targetPart, rounded: false);
+        float speedFactor = 1f;
+        if (partHealth.Maximum - partHealth.Current < 10f)
+        {
+            speedFactor += 0.2f;
+        }
+
+        useTime /= speedFactor;
+        if (((IHealthController)controller).IsBodyPartDestroyed(targetPart) &&
+            meds.HealthEffectsComponent.AffectsAny(EDamageEffectType.DestroyedPart))
+        {
+            useTime /= 1f + GetSurgerySpeedBonus(controller);
+        }
+
+        Type initActionType = typeof(Action<>).MakeGenericType(MedEffectType);
+        MedEffectInitTrampoline trampoline = new(MedEffectInitMethod, meds);
+        MethodInfo invokeMethod = typeof(MedEffectInitTrampoline)
+            .GetMethod(nameof(MedEffectInitTrampoline.Invoke), BindingFlags.Instance | BindingFlags.Public)!
+            .MakeGenericMethod(MedEffectType);
+        Delegate initDelegate = Delegate.CreateDelegate(initActionType, trampoline, invokeMethod);
+
+        return AddMedEffectMethod.Invoke(
+            controller,
+            new object?[] { targetPart, (float?)startDelay, (float?)useTime, null, null, initDelegate }) as IHealthEffect;
+    }
+
+    private float ResolveMedEffectStartDelay(Item item)
+    {
+        try
+        {
+            object? settings = BaseSettingsField?.GetValue(null);
+            object? effects = settings?.GetType().GetField("Effects", AnyInstance)?.GetValue(settings);
+            object? medSettings = effects?.GetType().GetField("MedEffect", AnyInstance)?.GetValue(effects);
+            if (medSettings != null)
+            {
+                string fieldName = item is MedKit
+                    ? "MedKitStartDelay"
+                    : item is Medical
+                        ? "MedicalStartDelay"
+                        : "StartDelay";
+                FieldInfo? delayField = medSettings.GetType().GetField(fieldName, AnyInstance)
+                    ?? medSettings.GetType().GetField("StartDelay", AnyInstance);
+                if (delayField?.GetValue(medSettings) is float delay)
+                {
+                    return delay;
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to safe default delay.
+        }
+
+        return 0f;
+    }
+
+    private sealed class MedEffectInitTrampoline
+    {
+        private readonly MethodInfo _initMethod;
+        private readonly Item _meds;
+
+        public MedEffectInitTrampoline(MethodInfo initMethod, Item meds)
+        {
+            _initMethod = initMethod;
+            _meds = meds;
+        }
+
+        public void Invoke<T>(T effect)
+        {
+            _initMethod.Invoke(effect, new object[] { _meds, 1f });
+        }
     }
 
     private static Type CloseNestedGeneric(Type nestedType, Type[] genericArguments)
@@ -428,7 +646,6 @@ internal sealed class HealthReflection
             return;
         }
 
-        // Read-only startup inspection of RestoreBodyPart's direct calls (never modifies IL).
         IEnumerable<KeyValuePair<OpCode, object>>? instructions = PatchProcessor.ReadMethodBody(restoreBodyPartMethod);
         if (instructions == null)
         {

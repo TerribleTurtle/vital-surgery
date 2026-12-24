@@ -1,119 +1,21 @@
 using System;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using EFT;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using Il2CppInterop.Runtime;
-using Il2CppInterop.Runtime.InteropTypes;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using JsonType;
-using ActiveHealHelper = EFT.HealthSystem.BaseHealthController<EFT.HealthSystem.ActiveHealthController.Effect>.BodyPartHealHelper;
+using VitalSurgery.Core;
 
 namespace VitalSurgery.Spt50;
 
 /// <summary>
-/// Tracks native IL2CPP BodyPartHealHelper -> ActiveHealthController ownership and shared
-/// health queries without managed reflection or stale-pointer aliasing across raids.
+/// Shared IL2CPP health queries and vital-surgery target resolution for SPT 5.0 without
+/// patching any shared-generic BaseHealthController&lt;T&gt; or BodyPartHealHelper methods.
 /// </summary>
 internal static class HealthContext
 {
-    private static readonly object Sync = new();
-    private static readonly Dictionary<nint, ActiveHealthController> HelperOwners = new();
-
-    private static nint _expectedHelperClassPtr;
-
-    public static void Initialize()
-    {
-        EnsureExpectedHelperClassInitialized();
-    }
-
-    public static void Clear()
-    {
-        lock (Sync)
-        {
-            HelperOwners.Clear();
-        }
-    }
-
-    public static bool IsActiveHealthHelper(Il2CppObjectBase? helper)
-    {
-        if (helper == null || helper.WasCollected || helper.Pointer == IntPtr.Zero)
-        {
-            return false;
-        }
-
-        nint expectedClass = EnsureExpectedHelperClassInitialized();
-        return expectedClass != IntPtr.Zero && helper.ObjectClass == expectedClass;
-    }
-
-    public static void RegisterHelpersForController(ActiveHealthController controller)
-    {
-        if (controller == null || controller.WasCollected || controller.Pointer == IntPtr.Zero)
-        {
-            return;
-        }
-
-        Il2CppSystem.Collections.Generic.List<ActiveHealHelper>? helpers = controller._bodyPartHelpers;
-        if (helpers == null)
-        {
-            return;
-        }
-
-        lock (Sync)
-        {
-            PruneStaleOwnersLocked();
-
-            int count = helpers.Count;
-            for (int i = 0; i < count; i++)
-            {
-                ActiveHealHelper? helper = helpers[i];
-                if (helper != null && helper.Pointer != IntPtr.Zero && IsActiveHealthHelper(helper))
-                {
-                    HelperOwners[helper.Pointer] = controller;
-                }
-            }
-        }
-    }
-
-    public static bool TryGetHelperOwner(
-        ActiveHealHelper helper,
-        EBodyPart bodyPart,
-        out ActiveHealthController? owner)
-    {
-        owner = null;
-        if (helper == null || helper.WasCollected || helper.Pointer == IntPtr.Zero)
-        {
-            return false;
-        }
-
-        ActiveHealthController? candidate;
-        lock (Sync)
-        {
-            if (!HelperOwners.TryGetValue(helper.Pointer, out candidate))
-            {
-                return false;
-            }
-        }
-
-        if (!IsLiveOwnerForHelper(candidate, helper.Pointer, bodyPart))
-        {
-            lock (Sync)
-            {
-                if (HelperOwners.TryGetValue(helper.Pointer, out ActiveHealthController? current) &&
-                    ReferenceEquals(current, candidate))
-                {
-                    HelperOwners.Remove(helper.Pointer);
-                }
-            }
-
-            return false;
-        }
-
-        owner = candidate;
-        return true;
-    }
-
-    public static bool IsAiController(ActiveHealthController controller)
+    public static bool IsAiController(ActiveHealthController? controller)
     {
         if (controller == null || controller.WasCollected)
         {
@@ -141,6 +43,18 @@ internal static class HealthContext
         return buff != null ? buff.Value : 0f;
     }
 
+    public static float GetSurgerySpeedBonus(ActiveHealthController controller)
+    {
+        SkillManager? skills = controller._skills;
+        if (skills == null)
+        {
+            return 0f;
+        }
+
+        SkillManager.FloatBuff? buff = skills.SurgerySpeed;
+        return buff != null ? buff.Value : 0f;
+    }
+
     public static bool TryGetDestroyedPartSpec(
         HealthEffectsComponent healthEffects,
         out DamageEffectSpecification? spec)
@@ -157,73 +71,149 @@ internal static class HealthContext
         return spec != null;
     }
 
-    private static nint EnsureExpectedHelperClassInitialized()
+    public static bool TryResolveVitalSurgeryTarget(
+        ActiveHealthController? controller,
+        Item? item,
+        EBodyPart requestedPart,
+        VitalSurgeryOptions options,
+        out EBodyPart resolvedPart)
     {
-        nint ptr = _expectedHelperClassPtr;
-        if (ptr != IntPtr.Zero)
-        {
-            return ptr;
-        }
+        resolvedPart = default;
 
-        RuntimeHelpers.RunClassConstructor(typeof(ActiveHealHelper).TypeHandle);
-        ptr = Il2CppClassPointerStore<ActiveHealHelper>.NativeClassPtr;
-        _expectedHelperClassPtr = ptr;
-        return ptr;
-    }
-
-    private static bool IsLiveOwnerForHelper(
-        ActiveHealthController? candidate,
-        nint helperPointer,
-        EBodyPart bodyPart)
-    {
-        if (candidate == null || candidate.WasCollected || candidate.Pointer == IntPtr.Zero)
+        if (controller == null ||
+            controller.WasCollected ||
+            item == null ||
+            !controller.IsAlive ||
+            IsAiController(controller) ||
+            !controller.ReadyToApplyItem(item).Succeed)
         {
             return false;
         }
 
-        Player? player = candidate.Player;
-        if (player == null)
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        if (healthEffects == null || !TryGetDestroyedPartSpec(healthEffects, out DamageEffectSpecification? spec) || spec == null)
         {
             return false;
         }
 
-        Il2CppSystem.Collections.Generic.Dictionary<EBodyPart, ActiveHealHelper>? helperIndex =
-            candidate._bodyPartHelpersIndex;
-        if (helperIndex == null || !helperIndex.ContainsKey(bodyPart))
+        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+        bool hasMedKit = medKit != null;
+        float resource = medKit != null ? medKit.HpResource : 0f;
+        float specCost = spec.Cost;
+        if (!VitalSurgeryPolicy.CanAffordDestroyedPart(
+                hasDestroyedPartSpec: true,
+                hasMedKit: hasMedKit,
+                initialKitResource: resource,
+                remainingResource: resource,
+                specCost: specCost))
         {
             return false;
         }
 
-        ActiveHealHelper? registered = helperIndex[bodyPart];
-        return registered != null && registered.Pointer == helperPointer;
-    }
-
-    private static void PruneStaleOwnersLocked()
-    {
-        if (HelperOwners.Count == 0)
+        if (requestedPart == EBodyPart.Common)
         {
-            return;
-        }
-
-        List<nint>? staleKeys = null;
-        foreach (KeyValuePair<nint, ActiveHealthController> pair in HelperOwners)
-        {
-            ActiveHealthController owner = pair.Value;
-            if (owner == null || owner.WasCollected || owner.Pointer == IntPtr.Zero || owner.Player == null)
+            int[]? priorityOrdinals = null;
+            Il2CppStructArray<EBodyPart>? rawPriority = medKit?.BodyPartPriority;
+            if (rawPriority != null && rawPriority.Length > 0)
             {
-                staleKeys ??= new List<nint>();
-                staleKeys.Add(pair.Key);
+                int len = rawPriority.Length;
+                priorityOrdinals = new int[len];
+                for (int i = 0; i < len; i++)
+                {
+                    priorityOrdinals[i] = (int)rawPriority[i];
+                }
             }
+
+            bool headDestroyed = controller.IsBodyPartDestroyed(EBodyPart.Head);
+            bool chestDestroyed = controller.IsBodyPartDestroyed(EBodyPart.Chest);
+            if (!VitalSurgeryPolicy.TrySelectVitalTarget(
+                    headDestroyed,
+                    chestDestroyed,
+                    priorityOrdinals,
+                    options,
+                    out VitalBodyPart selected))
+            {
+                return false;
+            }
+
+            resolvedPart = selected == VitalBodyPart.Head ? EBodyPart.Head : EBodyPart.Chest;
+            return true;
         }
 
-        if (staleKeys == null)
+        if (!VitalSurgeryPolicy.TryMapVitalBodyPart((int)requestedPart, out VitalBodyPart vitalPart))
         {
-            return;
+            return false;
         }
 
-        for (int i = 0; i < staleKeys.Count; i++)
+        if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options))
         {
-            HelperOwners.Remove(staleKeys[i]);
+            return false;
         }
+
+        if (!controller.IsBodyPartDestroyed(requestedPart))
+        {
+            return false;
+        }
+
+        resolvedPart = requestedPart;
+        return true;
+    }
+
+    public static IHealthEffect? StartVitalMedEffect(ActiveHealthController controller, Meds meds, EBodyPart targetPart)
+    {
+        float startDelay = ResolveMedEffectStartDelay(meds);
+        float useTime = meds.HealthEffectsComponent.UseTimeFor(targetPart);
+        ValueStruct partHealth = controller.GetBodyPartHealth(targetPart, rounded: false);
+        float speedFactor = 1f;
+        if (partHealth.Maximum - partHealth.Current < 10f)
+        {
+            speedFactor += 0.2f;
+        }
+
+        useTime /= speedFactor;
+        if (controller.IsBodyPartDestroyed(targetPart) &&
+            meds.HealthEffectsComponent.AffectsAny(EDamageEffectType.DestroyedPart))
+        {
+            useTime /= 1f + GetSurgerySpeedBonus(controller);
+        }
+
+        Il2CppSystem.Action<ActiveHealthController.MedEffect>? initAction =
+            DelegateSupport.ConvertDelegate<Il2CppSystem.Action<ActiveHealthController.MedEffect>>(
+                new Action<ActiveHealthController.MedEffect>(effect => effect.Init(meds, 1f)));
+        if (initAction == null)
+        {
+            return null;
+        }
+
+        ActiveHealthController.MedEffect? created = controller.AddEffect<ActiveHealthController.MedEffect>(
+            targetPart,
+            new Il2CppSystem.Nullable<float>(startDelay),
+            new Il2CppSystem.Nullable<float>(useTime),
+            new Il2CppSystem.Nullable<float>(),
+            new Il2CppSystem.Nullable<float>(),
+            initAction);
+
+        return created?.TryCast<IHealthEffect>();
+    }
+
+    private static float ResolveMedEffectStartDelay(Item item)
+    {
+        var medSettings = BaseHealthController<ActiveHealthController.Effect>._settings?.Effects?.MedEffect;
+        if (medSettings == null)
+        {
+            return 0f;
+        }
+
+        if (item.TryCast<MedKit>() != null)
+        {
+            return medSettings.MedKitStartDelay;
+        }
+
+        if (item.TryCast<Medical>() != null)
+        {
+            return medSettings.MedicalStartDelay;
+        }
+
+        return medSettings.StartDelay;
     }
 }

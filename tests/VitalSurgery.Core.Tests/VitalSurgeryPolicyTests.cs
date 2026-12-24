@@ -289,4 +289,70 @@ public sealed class VitalSurgeryPolicyTests
         Assert.True(changed);
         Assert.Equal(expected, prioritized);
     }
+
+    [Fact]
+    public void TrySelectVitalTarget_DefaultsToHeadBeforeThoraxAndRespectsToggles()
+    {
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            bodyPartPriority: null,
+            VitalSurgeryOptions.Default,
+            out VitalBodyPart both));
+        Assert.Equal(VitalBodyPart.Head, both);
+
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: false,
+            thoraxDestroyed: true,
+            bodyPartPriority: null,
+            VitalSurgeryOptions.Default,
+            out VitalBodyPart thoraxOnly));
+        Assert.Equal(VitalBodyPart.Thorax, thoraxOnly);
+
+        var thoraxOnlyOpt = new VitalSurgeryOptions(allowHeadSurgery: false, allowThoraxSurgery: true, applyMaxHpPenalty: true);
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            bodyPartPriority: null,
+            thoraxOnlyOpt,
+            out VitalBodyPart headDisabled));
+        Assert.Equal(VitalBodyPart.Thorax, headDisabled);
+
+        var noneOpt = new VitalSurgeryOptions(allowHeadSurgery: false, allowThoraxSurgery: false, applyMaxHpPenalty: true);
+        Assert.False(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            bodyPartPriority: null,
+            noneOpt,
+            out _));
+
+        Assert.False(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: false,
+            thoraxDestroyed: false,
+            bodyPartPriority: null,
+            VitalSurgeryOptions.Default,
+            out _));
+    }
+
+    [Fact]
+    public void TrySelectVitalTarget_RespectsCustomPriorityPlacingThoraxBeforeHead()
+    {
+        int[] thoraxFirst = { 1, 0, 2, 6, 5, 4, 3 };
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            thoraxFirst,
+            VitalSurgeryOptions.Default,
+            out VitalBodyPart chosen));
+        Assert.Equal(VitalBodyPart.Thorax, chosen);
+
+        int[] headFirst = { 0, 1, 2, 6, 5, 4, 3 };
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            headFirst,
+            VitalSurgeryOptions.Default,
+            out VitalBodyPart chosenHead));
+        Assert.Equal(VitalBodyPart.Head, chosenHead);
+    }
 }

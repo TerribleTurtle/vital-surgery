@@ -1,16 +1,19 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Validates, builds, tests, packages, and optionally publishes Vital Surgery (SPT 5.0.x) releases.
+    Validates, builds, tests, packages, and optionally publishes Vital Surgery releases for SPT 4.1.x or SPT 5.0.x.
 .DESCRIPTION
     Supports local Forge-compliant packaging (-PackageOnly) and verified GitHub Release publishing:
-    1. Verifies SemVer, Forge Mod::GUID_REGEX, Directory.Build.props, PluginInfo.cs, README.md, and CHANGELOG.md version parity.
-    2. Runs Release build and unit tests (unless -SkipTests is passed).
-    3. Verifies compiled DLL PE metadata (AssemblyVersion, FileVersion, ProductVersion) for VitalSurgery.Spt50.dll and VitalSurgery.Core.dll.
-    4. Creates and re-verifies an ordinally sorted deterministic POSIX-path VitalSurgery-<Version>.zip archive.
-    5. When not -PackageOnly, verifies clean git state and publishes/updates the GitHub Release via gh CLI.
+    1. Selects target track via -Target (Spt50 default, or Spt41).
+    2. Verifies SemVer, Forge Mod::GUID_REGEX, PluginInfo.cs, Directory.Build.props (Spt50), README.md, and CHANGELOG.md version parity.
+    3. Runs Release build and unit tests (unless -SkipTests is passed), stamping matching PE metadata for the selected track.
+    4. Verifies compiled DLL PE metadata (AssemblyVersion, FileVersion, ProductVersion) for the plugin DLL and VitalSurgery.Core.dll.
+    5. Creates and re-verifies an ordinally sorted deterministic POSIX-path VitalSurgery-<Version>.zip archive.
+    6. When not -PackageOnly, verifies clean git state and publishes/updates the GitHub Release via gh CLI.
 #>
 param(
+    [ValidateSet("Spt41", "Spt50")]
+    [string]$Target = "Spt50",
     [switch]$PackageOnly,
     [switch]$SkipTests,
     [switch]$Overwrite,
@@ -25,14 +28,19 @@ if ([string]::IsNullOrWhiteSpace($repoRoot)) {
     $repoRoot = (Get-Location).ProviderPath
 }
 
+$isSpt41 = ($Target -eq "Spt41")
+$pluginProjectName = if ($isSpt41) { "VitalSurgery.Spt41" } else { "VitalSurgery.Spt50" }
+$pluginTfm = if ($isSpt41) { "netstandard2.1" } else { "net10.0" }
+$pluginDllName = "$pluginProjectName.dll"
+
 $propsPath = [System.IO.Path]::Combine($repoRoot, "Directory.Build.props")
-$pluginInfoPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalSurgery.Spt50", "PluginInfo.cs")
+$pluginInfoPath = [System.IO.Path]::Combine($repoRoot, "src", $pluginProjectName, "PluginInfo.cs")
 $slnPath = [System.IO.Path]::Combine($repoRoot, "VitalSurgery.sln")
 $readmePath = [System.IO.Path]::Combine($repoRoot, "README.md")
 $changelogPath = [System.IO.Path]::Combine($repoRoot, "CHANGELOG.md")
 $licensePath = [System.IO.Path]::Combine($repoRoot, "LICENSE")
 $bugReportTemplatePath = [System.IO.Path]::Combine($repoRoot, ".github", "ISSUE_TEMPLATE", "bug_report.yml")
-$buildOutDir = [System.IO.Path]::Combine($repoRoot, "src", "VitalSurgery.Spt50", "bin", "Release", "net10.0")
+$buildOutDir = [System.IO.Path]::Combine($repoRoot, "src", $pluginProjectName, "bin", "Release", $pluginTfm)
 
 $semverPattern = '^(\d+\.\d+\.\d+)$'
 $forgeGuidPattern = '^[a-z0-9-]+(\.[a-z0-9-]+)*$'
@@ -44,21 +52,6 @@ foreach ($requiredPath in @($propsPath, $pluginInfoPath, $slnPath, $readmePath, 
 }
 
 # 1. Read and validate version + GUID parity
-[xml]$propsXml = [System.IO.File]::ReadAllText($propsPath, [System.Text.Encoding]::UTF8)
-$version = ($propsXml.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
-$assemblyVersion = ($propsXml.Project.PropertyGroup.AssemblyVersion | Select-Object -First 1).Trim()
-$fileVersion = ($propsXml.Project.PropertyGroup.FileVersion | Select-Object -First 1).Trim()
-
-if ($version -notmatch $semverPattern) {
-    throw "Invalid <Version> '$version' in Directory.Build.props (expected bare SemVer X.Y.Z for Forge compatibility)."
-}
-if ($assemblyVersion -ne "$version.0") {
-    throw "<AssemblyVersion> '$assemblyVersion' must equal '$version.0' in Directory.Build.props."
-}
-if ($fileVersion -ne "$version.0") {
-    throw "<FileVersion> '$fileVersion' must equal '$version.0' in Directory.Build.props."
-}
-
 $pluginInfoText = [System.IO.File]::ReadAllText($pluginInfoPath, [System.Text.Encoding]::UTF8)
 $guidMatch = [regex]::Match($pluginInfoText, 'public const string Guid\s*=\s*"([^"]+)";')
 $pluginVerMatch = [regex]::Match($pluginInfoText, 'public const string Version\s*=\s*"([^"]+)";')
@@ -67,24 +60,41 @@ if (-not $guidMatch.Success -or -not $pluginVerMatch.Success) {
 }
 
 $modGuid = $guidMatch.Groups[1].Value.Trim()
-$pluginVersion = $pluginVerMatch.Groups[1].Value.Trim()
+$version = $pluginVerMatch.Groups[1].Value.Trim()
 if ($modGuid -notmatch $forgeGuidPattern) {
     throw "PluginInfo.Guid '$modGuid' does not match Forge Mod::GUID_REGEX ('$forgeGuidPattern')."
 }
-if ($pluginVersion -ne $version) {
-    throw "PluginInfo.Version '$pluginVersion' does not match Directory.Build.props <Version> '$version'."
+if ($version -notmatch $semverPattern) {
+    throw "Invalid PluginInfo.Version '$version' in '$pluginInfoPath' (expected bare SemVer X.Y.Z for Forge compatibility)."
+}
+
+if (-not $isSpt41) {
+    [xml]$propsXml = [System.IO.File]::ReadAllText($propsPath, [System.Text.Encoding]::UTF8)
+    $propsVersion = ($propsXml.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
+    $assemblyVersion = ($propsXml.Project.PropertyGroup.AssemblyVersion | Select-Object -First 1).Trim()
+    $fileVersion = ($propsXml.Project.PropertyGroup.FileVersion | Select-Object -First 1).Trim()
+
+    if ($propsVersion -ne $version) {
+        throw "PluginInfo.Version '$version' does not match Directory.Build.props <Version> '$propsVersion'."
+    }
+    if ($assemblyVersion -ne "$version.0") {
+        throw "<AssemblyVersion> '$assemblyVersion' must equal '$version.0' in Directory.Build.props."
+    }
+    if ($fileVersion -ne "$version.0") {
+        throw "<FileVersion> '$fileVersion' must equal '$version.0' in Directory.Build.props."
+    }
+
+    $bugReportText = [System.IO.File]::ReadAllText($bugReportTemplatePath, [System.Text.Encoding]::UTF8)
+    $bugVerMatch = [regex]::Match($bugReportText, '(?ms)^\s*id:\s*mod-version\s*\r?\n(?:(?!^\s*-\s*type:).)*?^\s*placeholder:\s*"([^"]+)"')
+    if (-not $bugVerMatch.Success -or $bugVerMatch.Groups[1].Value.Trim() -ne $version) {
+        throw "bug_report.yml mod-version placeholder does not match '$version'."
+    }
 }
 
 $zipName = "VitalSurgery-$version.zip"
 $readmeText = [System.IO.File]::ReadAllText($readmePath, [System.Text.Encoding]::UTF8)
 if (-not $readmeText.Contains($zipName, [System.StringComparison]::Ordinal)) {
     throw "README.md does not reference expected archive filename '$zipName'."
-}
-
-$bugReportText = [System.IO.File]::ReadAllText($bugReportTemplatePath, [System.Text.Encoding]::UTF8)
-$bugVerMatch = [regex]::Match($bugReportText, '(?ms)^\s*id:\s*mod-version\s*\r?\n(?:(?!^\s*-\s*type:).)*?^\s*placeholder:\s*"([^"]+)"')
-if (-not $bugVerMatch.Success -or $bugVerMatch.Groups[1].Value.Trim() -ne $version) {
-    throw "bug_report.yml mod-version placeholder does not match '$version'."
 }
 
 $changelogText = [System.IO.File]::ReadAllText($changelogPath, [System.Text.Encoding]::UTF8)
@@ -110,11 +120,11 @@ if ($effectiveTag -ne "v$version" -and $effectiveTag -ne $version) {
     throw "TagName '$effectiveTag' does not match version '$version' (expected 'v$version' or '$version')."
 }
 
-Write-Host "Validated Vital Surgery v$version (GUID: $modGuid)."
+Write-Host "Validated Vital Surgery v$version ($Target, GUID: $modGuid)."
 
-# 2. Build & test
-Write-Host "Building VitalSurgery.sln (Release)..."
-& dotnet build $slnPath -c Release --nologo
+# 2. Build & test (stamp track version onto PE metadata so Core + Plugin match the archive version)
+Write-Host "Building VitalSurgery.sln (Release, Version=$version)..."
+& dotnet build $slnPath -c Release --nologo "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0"
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet build failed with exit code $LASTEXITCODE."
 }
@@ -128,7 +138,7 @@ if (-not $SkipTests) {
 }
 
 # 3. Verify compiled DLL PE metadata
-$pluginDllPath = [System.IO.Path]::Combine($buildOutDir, "VitalSurgery.Spt50.dll")
+$pluginDllPath = [System.IO.Path]::Combine($buildOutDir, $pluginDllName)
 $coreDllPath = [System.IO.Path]::Combine($buildOutDir, "VitalSurgery.Core.dll")
 
 foreach ($dllPath in @($pluginDllPath, $coreDllPath)) {
@@ -168,7 +178,7 @@ if (Test-Path -LiteralPath $resolvedZipPath) {
 $entryPairs = [System.Collections.Generic.List[PSCustomObject]]::new()
 $entryPairs.Add([PSCustomObject]@{ FullName = $licensePath;   EntryName = "BepInEx/plugins/VitalSurgery/LICENSE" })
 $entryPairs.Add([PSCustomObject]@{ FullName = $coreDllPath;   EntryName = "BepInEx/plugins/VitalSurgery/VitalSurgery.Core.dll" })
-$entryPairs.Add([PSCustomObject]@{ FullName = $pluginDllPath; EntryName = "BepInEx/plugins/VitalSurgery/VitalSurgery.Spt50.dll" })
+$entryPairs.Add([PSCustomObject]@{ FullName = $pluginDllPath; EntryName = "BepInEx/plugins/VitalSurgery/$pluginDllName" })
 $entryPairs.Sort([System.Comparison[PSCustomObject]]{
     param($a, $b)
     [System.StringComparer]::Ordinal.Compare($a.EntryName, $b.EntryName)

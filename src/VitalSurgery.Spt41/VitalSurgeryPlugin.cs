@@ -33,26 +33,25 @@ public sealed class VitalSurgeryPlugin : BaseUnityPlugin
             Reflection = reflection;
             _harmony = new Harmony(PluginInfo.Guid);
 
-            MethodInfo ctorPostfix = AccessTools.Method(
-                typeof(BodyPartHealHelperPatches),
-                nameof(BodyPartHealHelperPatches.ActiveHealthControllerCtorPostfix))
-                ?? throw new MissingMethodException(
-                    nameof(BodyPartHealHelperPatches),
-                    nameof(BodyPartHealHelperPatches.ActiveHealthControllerCtorPostfix));
-            MethodInfo restorePrefix = AccessTools.Method(typeof(RestoreBodyPartPatch), nameof(RestoreBodyPartPatch.Prefix))
-                ?? throw new MissingMethodException(nameof(RestoreBodyPartPatch), nameof(RestoreBodyPartPatch.Prefix));
-            MethodInfo canApplyPostfix = AccessTools.Method(typeof(BodyPartHealHelperPatches), nameof(BodyPartHealHelperPatches.CanApplyPostfix))
-                ?? throw new MissingMethodException(nameof(BodyPartHealHelperPatches), nameof(BodyPartHealHelperPatches.CanApplyPostfix));
-            MethodInfo updateCachePostfix = AccessTools.Method(typeof(BodyPartHealHelperPatches), nameof(BodyPartHealHelperPatches.UpdateCachePostfix))
-                ?? throw new MissingMethodException(nameof(BodyPartHealHelperPatches), nameof(BodyPartHealHelperPatches.UpdateCachePostfix));
-            MethodInfo medKitPriorityPostfix = AccessTools.Method(typeof(MedKitPriorityPatch), nameof(MedKitPriorityPatch.Postfix))
-                ?? throw new MissingMethodException(nameof(MedKitPriorityPatch), nameof(MedKitPriorityPatch.Postfix));
+            MethodInfo restorePrefix = RequirePatchMethod(typeof(RestoreBodyPartPatch), nameof(RestoreBodyPartPatch.Prefix));
+            MethodInfo medKitPriorityPostfix = RequirePatchMethod(typeof(MedKitPriorityPatch), nameof(MedKitPriorityPatch.Postfix));
+            MethodInfo isInteractivePostfix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.IsInteractivePostfix));
+            MethodInfo useItemPrefix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.UseItemPrefix));
+            MethodInfo healthBarEnterPostfix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.HealthBarOnPointerEnterPostfix));
+            MethodInfo tryGetLimbsPostfix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.TryGetLimbsToHealPostfix));
+            MethodInfo setQuickSlotPrefix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.SetQuickSlotItemPrefix));
+            MethodInfo applyItemPrefix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.PlayerApplyItemPrefix));
+            MethodInfo doMedEffectPostfix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.DoMedEffectPostfix));
 
-            _harmony.Patch(reflection.ActiveHealthControllerCtor, postfix: new HarmonyMethod(ctorPostfix));
             _harmony.Patch(reflection.RestoreBodyPartMethod, prefix: new HarmonyMethod(restorePrefix));
-            _harmony.Patch(reflection.CanApplyMethod, postfix: new HarmonyMethod(canApplyPostfix));
-            _harmony.Patch(reflection.UpdateCacheMethod, postfix: new HarmonyMethod(updateCachePostfix));
             _harmony.Patch(reflection.MedKitBodyPartPriorityGetter, postfix: new HarmonyMethod(medKitPriorityPostfix));
+            _harmony.Patch(reflection.SwitcherIsInteractiveMethod, postfix: new HarmonyMethod(isInteractivePostfix));
+            _harmony.Patch(reflection.UiContextUseItemMethod, prefix: new HarmonyMethod(useItemPrefix));
+            _harmony.Patch(reflection.HealthBarOnPointerEnterMethod, postfix: new HarmonyMethod(healthBarEnterPostfix));
+            _harmony.Patch(reflection.HealingSelectorTryGetLimbsMethod, postfix: new HarmonyMethod(tryGetLimbsPostfix));
+            _harmony.Patch(reflection.PlayerSetQuickSlotItemMethod, prefix: new HarmonyMethod(setQuickSlotPrefix));
+            _harmony.Patch(reflection.PlayerApplyItemMethod, prefix: new HarmonyMethod(applyItemPrefix));
+            _harmony.Patch(reflection.DoMedEffectMethod, postfix: new HarmonyMethod(doMedEffectPostfix));
 
             Logger.LogInfo($"[{PluginInfo.Name}] Ready v{PluginInfo.Version}");
         }
@@ -68,5 +67,11 @@ public sealed class VitalSurgeryPlugin : BaseUnityPlugin
     {
         _harmony?.UnpatchSelf();
         _harmony = null;
+    }
+
+    private static MethodInfo RequirePatchMethod(Type type, string methodName)
+    {
+        return AccessTools.Method(type, methodName)
+            ?? throw new MissingMethodException(type.Name, methodName);
     }
 }

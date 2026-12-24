@@ -8,8 +8,8 @@ Stomach, arms, legs, and AI bots work the same as vanilla. No server mod needed.
 
 | Your SPT Version | Release | Notes |
 | :--- | :--- | :--- |
-| SPT `5.0.x` | [`v2.0.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.0) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
-| SPT `4.1.x` | [`v1.0.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.0) | BepInEx 5, raid-tested on SPT 4.1.7 |
+| SPT `5.0.x` | [`v2.0.1`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.1) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
+| SPT `4.1.x` | [`v1.0.1`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.1) | BepInEx 5, raid-tested on SPT 4.1.7 |
 
 ## What it does
 
@@ -38,7 +38,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 
 ### SPT 5.0.x (BepInXDX / IL2CPP)
 
-1. Download `VitalSurgery-2.0.0.zip` from [GitHub Releases (`v2.0.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.0).
+1. Download `VitalSurgery-2.0.1.zip` from [GitHub Releases (`v2.0.1`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.1).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt50.dll`
    - `VitalSurgery.Core.dll`
@@ -47,7 +47,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 
 ### SPT 4.1.x (BepInEx 5)
 
-1. Download `VitalSurgery-1.0.0.zip` from [GitHub Releases (`v1.0.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.0).
+1. Download `VitalSurgery-1.0.1.zip` from [GitHub Releases (`v1.0.1`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.1).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt41.dll`
    - `VitalSurgery.Core.dll`
@@ -65,7 +65,8 @@ To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
 ```powershell
 dotnet build VitalSurgery.sln -c Release
 dotnet test VitalSurgery.sln -c Release --no-build
-pwsh -NoProfile -File release.ps1 -PackageOnly
+pwsh -NoProfile -File release.ps1 -Target Spt50 -PackageOnly
+pwsh -NoProfile -File release.ps1 -Target Spt41 -PackageOnly
 ```
 
 ## How this is built

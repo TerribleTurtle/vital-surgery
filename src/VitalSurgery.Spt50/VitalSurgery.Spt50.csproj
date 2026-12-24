@@ -62,12 +62,24 @@
       <HintPath>$(Spt5Dir)\BepInEx\interop\ItemComponent.Types.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="NetworkPackets">
+      <HintPath>$(Spt5Dir)\BepInEx\interop\NetworkPackets.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="PlayerEnums">
       <HintPath>$(Spt5Dir)\BepInEx\interop\PlayerEnums.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Sirenix.Serialization">
+      <HintPath>$(Spt5Dir)\BepInEx\interop\Sirenix.Serialization.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine">
       <HintPath>$(Spt5Dir)\BepInEx\interop\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(Spt5Dir)\BepInEx\interop\UnityEngine.AnimationModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
@@ -76,6 +88,10 @@
     </Reference>
     <Reference Include="UnityEngine.IMGUIModule">
       <HintPath>$(Spt5Dir)\BepInEx\interop\UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(Spt5Dir)\BepInEx\interop\UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

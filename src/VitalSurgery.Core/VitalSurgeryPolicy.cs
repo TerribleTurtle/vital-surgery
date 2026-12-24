@@ -198,6 +198,48 @@ public static class VitalSurgeryPolicy
         return true;
     }
 
+    /// <summary>
+    /// Chooses which destroyed vital body part (Head or Thorax) to target when a surgical kit
+    /// is triggered without an explicit body part (EBodyPart.Common). Respects per-part toggles
+    /// and any explicit Head/Chest ordering in bodyPartPriority; defaults to Head before Thorax.
+    /// </summary>
+    public static bool TrySelectVitalTarget(
+        bool headDestroyed,
+        bool thoraxDestroyed,
+        int[]? bodyPartPriority,
+        VitalSurgeryOptions options,
+        out VitalBodyPart selectedPart)
+    {
+        bool canHealHead = headDestroyed && options.AllowHeadSurgery;
+        bool canHealThorax = thoraxDestroyed && options.AllowThoraxSurgery;
+
+        if (!canHealHead && !canHealThorax)
+        {
+            selectedPart = default;
+            return false;
+        }
+
+        if (canHealHead && canHealThorax)
+        {
+            if (bodyPartPriority != null && bodyPartPriority.Length > 0)
+            {
+                int headIndex = Array.IndexOf(bodyPartPriority, HeadOrdinal);
+                int thoraxIndex = Array.IndexOf(bodyPartPriority, ThoraxOrdinal);
+                if (thoraxIndex >= 0 && (headIndex < 0 || thoraxIndex < headIndex))
+                {
+                    selectedPart = VitalBodyPart.Thorax;
+                    return true;
+                }
+            }
+
+            selectedPart = VitalBodyPart.Head;
+            return true;
+        }
+
+        selectedPart = canHealHead ? VitalBodyPart.Head : VitalBodyPart.Thorax;
+        return true;
+    }
+
     private static float ClampUnit(float value)
     {
         if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)

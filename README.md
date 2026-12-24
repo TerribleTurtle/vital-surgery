@@ -1,53 +1,55 @@
 # Vital Surgery
 
-Vital Surgery is a client-side BepInEx mod for Single Player Tarkov (SPT) that lets surgical kits (CMS and Surv12) restore blacked-out Head and Thorax body parts.
+Lets CMS and Surv12 surgical kits fix a blacked-out Head or Thorax in SPT.
 
-Non-vital limbs (Stomach, arms, and legs) and AI bots stay on the vanilla path.
+Stomach, arms, legs, and AI bots work the same as vanilla. No server mod needed.
 
 ## Downloads by SPT version
 
-| Your SPT Version | Release to Download | Notes |
+| Your SPT Version | Release | Notes |
 | :--- | :--- | :--- |
-| SPT `4.1.x` | [`v1.0.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.0) | Mono / BepInEx 5, raid-tested on SPT 4.1.7 |
-| SPT `5.0.x` | Coming soon (`feat/spt50`) | IL2CPP / BepInXDX (`v1.0.0` targets SPT 4.1.x only) |
+| SPT `4.1.x` | [`v1.0.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.0) | BepInEx 5, raid-tested on SPT 4.1.7 |
+| SPT `5.0.x` | Coming soon (`feat/spt50`) | BepInXDX / IL2CPP (`v1.0.0` is for SPT 4.1.x only) |
 
 ## What it does
 
-- Restores blacked-out Head and Thorax with CMS and Surv12 kits across every vanilla interaction path: health-tab drag-and-drop, the hold-hotbar limb selector wheel, right-click Use, and quick-slot hotbar tap.
-- Clears the destroyed state at `1` HP so regular medkits (IFAK, Salewa, Grizzly) and passive regeneration work normally afterward.
-- Applies vanilla max-HP retention adjusted by your Surgery skill by default (clamped to a minimum of `1` max HP), with an F12 toggle to keep pre-surgery max HP on vital parts.
-- Prioritizes blacked Head, then Thorax, ahead of Stomach, legs, and arms during quick-slot tap or right-click Use (configurable in F12) without mutating shared kit templates or overriding custom orders that already list Head or Thorax.
-- Leaves AI bots untouched and avoids Harmony transpilers (Prefix and Postfix hooks only) for clean compatibility with medical QoL and batch-surgery mods.
+When bleeding blacks out your Head or Thorax, you can stitch it back up with a CMS or Surv12 kit instead of playing the rest of the raid one sneeze from death.
+
+- Works everywhere you normally use a surgical kit: drag-and-drop on the Health tab, the hold-hotbar limb wheel, right-click Use, and tapping a hotbar key.
+- Restores the part at `1` HP so normal medkits (IFAK, Salewa, Grizzly) and healing work again right away.
+- Applies normal Surgery-skill max-HP loss by default (never dropping below `1` max HP), or turn that off in F12 to keep your old max HP.
+- On hotbar tap or right-click Use, fixes a blacked Head then Thorax before limbs by default. It does not overwrite custom priority orders from other mods that already include Head or Thorax.
+- Uses Prefix and Postfix hooks only (no Harmony transpilers), so it plays nicely with other medical mods.
 
 ## F12 settings
 
 Press `F12` in game to open the BepInEx Configuration Manager:
 
-| Setting | Default | What it controls |
+| Setting | Default | What it does |
 | :--- | :---: | :--- |
 | `Allow Head Surgery` | `true` | Lets CMS and Surv12 kits repair a blacked-out Head. |
 | `Allow Thorax Surgery` | `true` | Lets CMS and Surv12 kits repair a blacked-out Thorax. |
-| `Apply Max HP Penalty` | `true` | Applies the kit's vanilla max-HP retention adjusted by Surgery skill. Turn off to preserve pre-surgery max HP while still restoring at `1` current HP. |
-| `Prioritize Vitals Over Limbs` | `true` | Targets blacked Head then Thorax before limbs on quick-use or right-click Use. Turn off to follow vanilla or modded kit priority order. |
+| `Apply Max HP Penalty` | `true` | Applies normal surgical max-HP loss adjusted by Surgery skill. Turn off to keep pre-surgery max HP (still restores at `1` current HP). |
+| `Prioritize Vitals Over Limbs` | `true` | Repairs blacked Head then Thorax before limbs on quick-use or right-click Use. Turn off to use vanilla or modded kit order. |
 
-Checking Advanced settings in `F12` also reveals optional diagnostics with zero gameplay impact when unused: `Verbose Diagnostic Logging` (`false` by default) and in-raid bleed-black self-test buttons for player parts and the nearest alive AI bot.
+Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagnostic Logging` and in-raid bleed-black test buttons for your PMC and the nearest alive AI bot). They do nothing unless you click or enable them.
 
 ## Install (SPT 4.1.x)
 
 1. Download `VitalSurgery-1.0.0.zip` from [GitHub Releases (`v1.0.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.0).
-2. Extract the archive into your SPT root folder so the files land at `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
+2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt41.dll`
    - `VitalSurgery.Core.dll`
    - `LICENSE`
-3. Launch the game and press `F12` if you want to adjust any toggle.
+3. Launch the game and press `F12` if you want to change any setting.
 
 To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
 
 ## Building from source
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).
-2. Point the build at your local SPT 4.1.x installation using either the `SPT4_DIR` environment variable (see `.env.example`) or an untracked `src/VitalSurgery.Spt41/VitalSurgery.Spt41.csproj.user` file defining `<Spt4Dir>`.
-3. Build, test, and package locally:
+2. Set `SPT4_DIR` (see `.env.example`) or add an untracked `src/VitalSurgery.Spt41/VitalSurgery.Spt41.csproj.user` file with `<Spt4Dir>`.
+3. Build, test, and package:
 
 ```powershell
 dotnet build VitalSurgery.sln -c Release
@@ -55,18 +57,11 @@ dotnet test VitalSurgery.sln -c Release --no-build
 pwsh -NoProfile -File release.ps1 -PackageOnly
 ```
 
-## Architecture
-
-- `src/VitalSurgery.Core/`: game-agnostic policy (`VitalSurgeryPolicy`), domain enum (`VitalBodyPart`), and config snapshot (`VitalSurgeryOptions`).
-- `src/VitalSurgery.Spt41/`: SPT 4.1.x BepInEx 5 plugin with F12 config, structural reflection for obfuscated assemblies, and Prefix/Postfix Harmony patches.
-- `tests/VitalSurgery.Core.Tests/`: xUnit tests for vital-part mapping, toggle gating, vanilla-parity max-HP math and clamping, surgical kit resource budgeting, and vital-priority ordering.
-- `docs/RESEARCH.md`: verified hook targets, UI paths, and SPT 4.1 Mono vs. SPT 5.0 IL2CPP notes.
-
 ## How this is built
 
 AI writes the code; I handle the design, testing, and maintenance.
 
-## License and issues
+## License and bugs
 
-- Licensed under the [MIT License](LICENSE).
-- [Report a Bug](https://github.com/TerribleTurtle/vital-surgery/issues/new?template=bug_report.yml): include your SPT version, active F12 settings, and `BepInEx/LogOutput.log`.
+- MIT License ([LICENSE](LICENSE))
+- [Report a Bug](https://github.com/TerribleTurtle/vital-surgery/issues/new?template=bug_report.yml): include your SPT version, F12 settings, and `BepInEx/LogOutput.log`.

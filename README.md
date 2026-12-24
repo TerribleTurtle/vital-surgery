@@ -8,8 +8,8 @@ Stomach, arms, legs, and AI bots work the same as vanilla. No server mod needed.
 
 | Your SPT Version | Release | Notes |
 | :--- | :--- | :--- |
+| SPT `5.0.x` | [`v2.0.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.0) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
 | SPT `4.1.x` | [`v1.0.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.0) | BepInEx 5, raid-tested on SPT 4.1.7 |
-| SPT `5.0.x` | Coming soon (`feat/spt50`) | BepInXDX / IL2CPP (`v1.0.0` is for SPT 4.1.x only) |
 
 ## What it does
 
@@ -34,7 +34,18 @@ Press `F12` in game to open the BepInEx Configuration Manager:
 
 Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagnostic Logging` and in-raid bleed-black test buttons for your PMC and the nearest alive AI bot). They do nothing unless you click or enable them.
 
-## Install (SPT 4.1.x)
+## Install
+
+### SPT 5.0.x (BepInXDX / IL2CPP)
+
+1. Download `VitalSurgery-2.0.0.zip` from [GitHub Releases (`v2.0.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.0).
+2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
+   - `VitalSurgery.Spt50.dll`
+   - `VitalSurgery.Core.dll`
+   - `LICENSE`
+3. Launch the game and press `F12` if you want to change any setting.
+
+### SPT 4.1.x (BepInEx 5)
 
 1. Download `VitalSurgery-1.0.0.zip` from [GitHub Releases (`v1.0.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.0).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
@@ -48,7 +59,7 @@ To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
 ## Building from source
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).
-2. Set `SPT4_DIR` (see `.env.example`) or add an untracked `src/VitalSurgery.Spt41/VitalSurgery.Spt41.csproj.user` file with `<Spt4Dir>`.
+2. Set `SPT4_DIR` and `SPT5_DIR` (see `.env.example`) or add untracked `*.csproj.user` files with `<Spt4Dir>` / `<Spt5Dir>` (if you only have SPT 5.0 installed, build `src/VitalSurgery.Spt50/VitalSurgery.Spt50.csproj` directly).
 3. Build, test, and package:
 
 ```powershell

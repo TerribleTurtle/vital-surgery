@@ -33,9 +33,7 @@ internal static class ActiveHealthControllerCtorPatch
             HealthContext.RegisterHelpersForController(__instance);
             if (SelfTestHelper.IsVerboseLoggingEnabled())
             {
-                bool isAi = HealthContext.IsAiController(__instance);
-                SelfTestHelper.LogVerbose(
-                    $"Registered BodyPartHealHelper ownership for {(isAi ? "AI" : "Player")} ActiveHealthController.");
+                SelfTestHelper.LogVerbose("Registered BodyPartHealHelper ownership for ActiveHealthController.");
             }
         }
         catch (Exception ex)

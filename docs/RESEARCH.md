@@ -11,13 +11,13 @@ Every hook target below is a concrete non-generic `[Patchable]` method with `10/
 | Hook Target | SPT 4.1.x (Mono) | SPT 5.0 (IL2CPP) | Patch Kind |
 | :--- | :--- | :--- | :--- |
 | `ActiveHealthController.RestoreBodyPart` | `(EBodyPart, float)` | `[Patchable]`, `rva=0xFFFE60` | Prefix (`Priority.Low`) |
-| `ActiveHealthController.DoMedEffect` | `(Item, EBodyPart, float?)` | `[Patchable]`, `rva=0x1002CD0` | Prefix (intercepts enabled destroyed vitals before vanilla `Stimulator`/`StimulatorBuffs` redirect) |
-| `PlayerHealthController.ApplyItem` | `(Item, OneAndList<EBodyPart>, float?)` | `[Patchable]`, `rva=0x103E6E0` | Prefix (uses `CanApplyToBodyPart` for non-vital limb checks) |
+| `ActiveHealthController.DoMedEffect` | `(Item, EBodyPart, float?)` | `[Patchable]`, `rva=0x1002CD0` | Prefix (routes enabled destroyed vitals and surgical-stim non-vital limbs before vanilla `Stimulator`/`StimulatorBuffs` redirect) |
+| `PlayerHealthController.ApplyItem` | `(Item, OneAndList<EBodyPart>, float?)` | `[Patchable]`, `rva=0x103E6E0` | Prefix (uses unified `TryResolveSurgicalTarget` and per-limb `CanApplyToBodyPart` checks) |
 | `Player.MedsController.MedsInHandsOperation.HaveToContinue` | `() -> bool` | `[Patchable]`, `rva=0x7D3E50` | Postfix (stops multi-use surgical stim chain-injection loop) |
 | `ItemContextInteractionsSwitcher.IsInteractive` | `(EItemInfoButton)` | `[Patchable]`, `rva=0x15384E0` | Postfix (only when `Use` failed) |
-| `ItemUiContext.UseItem` | `(Item)` | `[Patchable]`, `rva=0x159F0E0` | Prefix (prioritizes vitals when enabled) |
+| `ItemUiContext.UseItem` | `(Item)` | `[Patchable]`, `rva=0x159F0E0` | Prefix (routes surgical items via unified `TryResolveSurgicalTarget`) |
 | `HealthBarButton.OnPointerEnter` | `(PointerEventData)` | `[Patchable]`, `rva=0x18D7990` | Postfix (highlights Head/Thorax on drag) |
-| `HealingLimbSelector.TryGetLimbsToHealByItem` | `(Item, IHealthController, out List<EBodyPart>)` | `[Patchable]`, `rva=0x14498F0` | Postfix (adds eligible Head/Thorax for surgical kits and surgical stims) |
+| `HealingLimbSelector.TryGetLimbsToHealByItem` | `(Item, IHealthController, out List<EBodyPart>)` | `[Patchable]`, `rva=0x14498F0` | Postfix (adds Thorax/Head in `VitalOrder` plus treatable non-vital limbs for surgical stims) |
 | `Player.SetQuickSlotItem` | `(EBoundItem, Callback<IHandsController>)` | `[Patchable]`, `rva=0x25DF7D0` | Prefix (hotbar tap support, priority, tear-gas check in 5.0, post-apply double-trigger guard) |
 | `MedKitComponent.get_BodyPartPriority` | `() -> EBodyPart[]` | `[Patchable]`, `rva=0x1071330` | Postfix (`Priority.High`, surgical kits with non-empty priority only) |
 

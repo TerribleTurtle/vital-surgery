@@ -2,6 +2,20 @@
 
 All notable changes to Vital Surgery are documented here.
 
+## [Unreleased]
+
+> Applies to both SPT `5.0.x` (BepInXDX / IL2CPP) and SPT `4.1.x` (BepInEx 5)
+
+### Added
+- Added the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) to choose whether a blacked Thorax or Head is repaired first when both are destroyed and enabled, without overriding explicit third-party `BodyPartPriority` vital orders.
+- Added treatable non-vital limbs to the hold-hotbar limb wheel (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) and aligned wheel vital ordering with `Prioritize Vitals Over Limbs` and `Vital Surgery Order`.
+
+### Changed
+- Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
+
+### Fixed
+- Intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, ensuring blacked limbs are actually restored instead of wasting charges on a healthy Head.
+
 ## [2.0.2]
 
 > SPT `5.0.x` (BepInXDX / IL2CPP) · No server mod needed

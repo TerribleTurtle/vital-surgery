@@ -2,7 +2,7 @@
 
 Lets CMS, Surv12, and modded surgical stimulators (such as Vital Stim) fix a blacked-out Head or Thorax in SPT.
 
-Stomach, arms, legs, normal stims, out-of-raid stash healing, and AI bots work the same as vanilla. No server mod needed.
+CMS and Surv12 non-vital limbs, normal stims, out-of-raid stash healing, and AI bots stay on the vanilla path. No server mod needed.
 
 ## Downloads by SPT version
 

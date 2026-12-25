@@ -12,6 +12,9 @@ public static class VitalSurgeryPolicy
     private const int HeadOrdinal = 0;
     private const int ThoraxOrdinal = 1;
 
+    // Matches vanilla CMS/Surv12 non-vital surgical priority: Stomach, RightLeg, LeftLeg, RightArm, LeftArm.
+    private static readonly int[] DefaultNonVitalLimbOrder = { 2, 6, 5, 4, 3 };
+
     public static bool TryMapVitalBodyPart(int bodyPartEnumValue, out VitalBodyPart vitalPart)
     {
         switch (bodyPartEnumValue)
@@ -129,7 +132,7 @@ public static class VitalSurgeryPolicy
     }
 
     /// <summary>
-    /// Prepends missing enabled vital parts (Head, then Thorax) ahead of a surgical kit's
+    /// Prepends missing enabled vital parts (in the configured VitalOrder) ahead of a surgical kit's
     /// non-empty BodyPartPriority list without mutating the input array or duplicating entries
     /// already placed by vanilla or other mods. Returns false when the array should stay untouched.
     /// </summary>
@@ -147,42 +150,46 @@ public static class VitalSurgeryPolicy
             return false;
         }
 
-        int headIndex = Array.IndexOf(existingPriority, HeadOrdinal);
-        int thoraxIndex = Array.IndexOf(existingPriority, ThoraxOrdinal);
+        bool thoraxFirst = options.VitalOrder != VitalSurgeryOrder.HeadFirst;
+        int firstOrdinal = thoraxFirst ? ThoraxOrdinal : HeadOrdinal;
+        int secondOrdinal = thoraxFirst ? HeadOrdinal : ThoraxOrdinal;
 
-        bool needHead = options.AllowHeadSurgery && headIndex < 0;
-        bool needThorax = options.AllowThoraxSurgery && thoraxIndex < 0;
+        int firstIndex = Array.IndexOf(existingPriority, firstOrdinal);
+        int secondIndex = Array.IndexOf(existingPriority, secondOrdinal);
 
-        if (!needHead && !needThorax)
+        bool needFirst = IsVitalOrdinalEnabled(firstOrdinal, options) && firstIndex < 0;
+        bool needSecond = IsVitalOrdinalEnabled(secondOrdinal, options) && secondIndex < 0;
+
+        if (!needFirst && !needSecond)
         {
             return false;
         }
 
-        int addedCount = (needHead ? 1 : 0) + (needThorax ? 1 : 0);
+        int addedCount = (needFirst ? 1 : 0) + (needSecond ? 1 : 0);
         int[] result = new int[existingPriority.Length + addedCount];
 
-        if (needHead && needThorax)
+        if (needFirst && needSecond)
         {
-            result[0] = HeadOrdinal;
-            result[1] = ThoraxOrdinal;
+            result[0] = firstOrdinal;
+            result[1] = secondOrdinal;
             Array.Copy(existingPriority, 0, result, 2, existingPriority.Length);
         }
-        else if (needHead)
+        else if (needFirst)
         {
-            int insertIndex = thoraxIndex >= 0 ? thoraxIndex : 0;
+            int insertIndex = secondIndex >= 0 ? secondIndex : 0;
             if (insertIndex > 0)
             {
                 Array.Copy(existingPriority, 0, result, 0, insertIndex);
             }
 
-            result[insertIndex] = HeadOrdinal;
+            result[insertIndex] = firstOrdinal;
             Array.Copy(existingPriority, insertIndex, result, insertIndex + 1, existingPriority.Length - insertIndex);
         }
-        else if (headIndex >= 0)
+        else if (firstIndex >= 0)
         {
-            int insertIndex = headIndex + 1;
+            int insertIndex = firstIndex + 1;
             Array.Copy(existingPriority, 0, result, 0, insertIndex);
-            result[insertIndex] = ThoraxOrdinal;
+            result[insertIndex] = secondOrdinal;
             if (insertIndex < existingPriority.Length)
             {
                 Array.Copy(existingPriority, insertIndex, result, insertIndex + 1, existingPriority.Length - insertIndex);
@@ -190,7 +197,7 @@ public static class VitalSurgeryPolicy
         }
         else
         {
-            result[0] = ThoraxOrdinal;
+            result[0] = secondOrdinal;
             Array.Copy(existingPriority, 0, result, 1, existingPriority.Length);
         }
 
@@ -200,8 +207,8 @@ public static class VitalSurgeryPolicy
 
     /// <summary>
     /// Chooses which destroyed vital body part (Head or Thorax) to target when a surgical kit
-    /// is triggered without an explicit body part (EBodyPart.Common). Respects per-part toggles
-    /// and any explicit Head/Chest ordering in bodyPartPriority; defaults to Head before Thorax.
+    /// is triggered without an explicit body part (EBodyPart.Common). Respects per-part toggles,
+    /// any explicit Head/Chest ordering in bodyPartPriority, and options.VitalOrder otherwise.
     /// </summary>
     public static bool TrySelectVitalTarget(
         bool headDestroyed,
@@ -225,6 +232,12 @@ public static class VitalSurgeryPolicy
             {
                 int headIndex = Array.IndexOf(bodyPartPriority, HeadOrdinal);
                 int thoraxIndex = Array.IndexOf(bodyPartPriority, ThoraxOrdinal);
+                if (headIndex >= 0 && (thoraxIndex < 0 || headIndex < thoraxIndex))
+                {
+                    selectedPart = VitalBodyPart.Head;
+                    return true;
+                }
+
                 if (thoraxIndex >= 0 && (headIndex < 0 || thoraxIndex < headIndex))
                 {
                     selectedPart = VitalBodyPart.Thorax;
@@ -232,7 +245,9 @@ public static class VitalSurgeryPolicy
                 }
             }
 
-            selectedPart = VitalBodyPart.Head;
+            selectedPart = options.VitalOrder == VitalSurgeryOrder.HeadFirst
+                ? VitalBodyPart.Head
+                : VitalBodyPart.Thorax;
             return true;
         }
 
@@ -241,20 +256,104 @@ public static class VitalSurgeryPolicy
     }
 
     /// <summary>
-    /// Decides whether an unqualified (EBodyPart.Common) use of a surgical item should route to
-    /// an eligible destroyed vital part rather than delegating to vanilla non-vital limb handling.
-    /// When vanilla TryGetBodyPartToApply unconditionally redirects Common to Head (e.g. Stimulator
-    /// in SPT 5.0 or non-empty StimulatorBuffs), delegating to vanilla cannot restore a non-vital
-    /// limb and would waste the charge on a healthy Head, so vital routing takes precedence.
+    /// Decides whether an unqualified (EBodyPart.Common) use of any surgical item should target
+    /// an eligible destroyed vital part ahead of non-vital limbs. Applies consistently across
+    /// surgical kits and surgical stimulators.
     /// </summary>
     public static bool ShouldUseVitalTargetOnCommon(
         bool hasTreatableNonVitalLimb,
-        bool vanillaRedirectsCommonToHead,
         VitalSurgeryOptions options)
     {
-        return options.PrioritizeVitalsOverLimbs ||
-               !hasTreatableNonVitalLimb ||
-               vanillaRedirectsCommonToHead;
+        return options.PrioritizeVitalsOverLimbs || !hasTreatableNonVitalLimb;
+    }
+
+    /// <summary>
+    /// Chooses the highest-priority treatable non-vital limb ordinal (Stomach, legs, arms),
+    /// honoring any explicit non-vital BodyPartPriority first and falling back to vanilla
+    /// surgical limb order (Stomach, RightLeg, LeftLeg, RightArm, LeftArm).
+    /// </summary>
+    public static bool TrySelectNonVitalLimbTarget(
+        int[]? bodyPartPriority,
+        int[]? treatableNonVitalOrdinals,
+        out int selectedOrdinal)
+    {
+        selectedOrdinal = -1;
+        if (treatableNonVitalOrdinals == null || treatableNonVitalOrdinals.Length == 0)
+        {
+            return false;
+        }
+
+        if (bodyPartPriority != null && bodyPartPriority.Length > 0)
+        {
+            for (int i = 0; i < bodyPartPriority.Length; i++)
+            {
+                int candidate = bodyPartPriority[i];
+                if (!TryMapVitalBodyPart(candidate, out _) &&
+                    Array.IndexOf(treatableNonVitalOrdinals, candidate) >= 0)
+                {
+                    selectedOrdinal = candidate;
+                    return true;
+                }
+            }
+        }
+
+        for (int i = 0; i < DefaultNonVitalLimbOrder.Length; i++)
+        {
+            int candidate = DefaultNonVitalLimbOrder[i];
+            if (Array.IndexOf(treatableNonVitalOrdinals, candidate) >= 0)
+            {
+                selectedOrdinal = candidate;
+                return true;
+            }
+        }
+
+        for (int i = 0; i < treatableNonVitalOrdinals.Length; i++)
+        {
+            int candidate = treatableNonVitalOrdinals[i];
+            if (!TryMapVitalBodyPart(candidate, out _))
+            {
+                selectedOrdinal = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves whether Vital Surgery should override an unqualified (EBodyPart.Common) surgical
+    /// item use and which body part ordinal to target. Leaves standard surgical kits (CMS, Surv12)
+    /// on vanilla for non-vital limbs while intercepting surgical stimulators whose vanilla
+    /// TryGetBodyPartToApply would unconditionally redirect Common to Head.
+    /// </summary>
+    public static bool TrySelectCommonSurgicalTarget(
+        bool hasVitalTarget,
+        int vitalTargetOrdinal,
+        bool hasNonVitalTarget,
+        int nonVitalTargetOrdinal,
+        bool vanillaRedirectsCommonToHead,
+        VitalSurgeryOptions options,
+        out int selectedOrdinal)
+    {
+        if (ShouldUseVitalTargetOnCommon(hasNonVitalTarget, options) && hasVitalTarget)
+        {
+            selectedOrdinal = vitalTargetOrdinal;
+            return true;
+        }
+
+        if (hasNonVitalTarget && vanillaRedirectsCommonToHead)
+        {
+            selectedOrdinal = nonVitalTargetOrdinal;
+            return true;
+        }
+
+        selectedOrdinal = -1;
+        return false;
+    }
+
+    private static bool IsVitalOrdinalEnabled(int ordinal, VitalSurgeryOptions options)
+    {
+        return ordinal == HeadOrdinal ? options.AllowHeadSurgery : options.AllowThoraxSurgery;
     }
 
     /// <summary>

@@ -7,7 +7,7 @@ namespace VitalSurgery.Core.Tests;
 public sealed class VitalSurgeryPolicyTests
 {
     [Fact]
-    public void OptionsDefault_EnablesHeadThoraxMaxHpPenaltyAndVitalPriority()
+    public void OptionsDefault_EnablesHeadThoraxMaxHpPenaltyVitalPriorityAndThoraxFirstOrder()
     {
         VitalSurgeryOptions defaults = VitalSurgeryOptions.Default;
 
@@ -15,6 +15,7 @@ public sealed class VitalSurgeryPolicyTests
         Assert.True(defaults.AllowThoraxSurgery);
         Assert.True(defaults.ApplyMaxHpPenalty);
         Assert.True(defaults.PrioritizeVitalsOverLimbs);
+        Assert.Equal(VitalSurgeryOrder.ThoraxFirst, defaults.VitalOrder);
     }
 
     [Theory]
@@ -189,18 +190,33 @@ public sealed class VitalSurgeryPolicyTests
     }
 
     [Fact]
-    public void TryBuildPrioritizedBodyParts_PrependsHeadAndThoraxAheadOfVanillaSurgicalLimbs()
+    public void TryBuildPrioritizedBodyParts_PrependsThoraxThenHeadByDefaultAndHeadThenThoraxWhenConfigured()
     {
         int[] vanillaSurgical = { 2, 6, 5, 4, 3 }; // Stomach, RightLeg, LeftLeg, RightArm, LeftArm
 
-        bool changed = VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
+        bool changedDefault = VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
             vanillaSurgical,
             VitalSurgeryOptions.Default,
-            out int[] prioritized);
+            out int[] prioritizedDefault);
 
-        Assert.True(changed);
-        Assert.Equal(new[] { 0, 1, 2, 6, 5, 4, 3 }, prioritized);
+        Assert.True(changedDefault);
+        Assert.Equal(new[] { 1, 0, 2, 6, 5, 4, 3 }, prioritizedDefault);
         Assert.Equal(new[] { 2, 6, 5, 4, 3 }, vanillaSurgical); // Input array never mutated
+
+        var headFirstOptions = new VitalSurgeryOptions(
+            allowHeadSurgery: true,
+            allowThoraxSurgery: true,
+            applyMaxHpPenalty: true,
+            prioritizeVitalsOverLimbs: true,
+            vitalOrder: VitalSurgeryOrder.HeadFirst);
+
+        bool changedHeadFirst = VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
+            vanillaSurgical,
+            headFirstOptions,
+            out int[] prioritizedHeadFirst);
+
+        Assert.True(changedHeadFirst);
+        Assert.Equal(new[] { 0, 1, 2, 6, 5, 4, 3 }, prioritizedHeadFirst);
     }
 
     [Theory]
@@ -250,40 +266,60 @@ public sealed class VitalSurgeryPolicyTests
     public void TryBuildPrioritizedBodyParts_PreservesExistingModOrderAndAvoidsDuplicates()
     {
         // Other mod already specified both vitals in custom order -> leave untouched
-        int[] customBoth = { 1, 0, 2, 6, 5, 4, 3 };
+        int[] customBoth = { 0, 1, 2, 6, 5, 4, 3 };
         Assert.False(VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
             customBoth,
             VitalSurgeryOptions.Default,
             out _));
 
-        // Other mod added only Chest -> prepend missing Head without duplicating Chest
+        // ThoraxFirst (default): Chest already present -> insert missing Head right after Chest
         int[] customChestOnly = { 1, 2, 6, 5, 4, 3 };
         Assert.True(VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
             customChestOnly,
             VitalSurgeryOptions.Default,
-            out int[] withHead));
-        Assert.Equal(new[] { 0, 1, 2, 6, 5, 4, 3 }, withHead);
+            out int[] withHeadAfterChest));
+        Assert.Equal(new[] { 1, 0, 2, 6, 5, 4, 3 }, withHeadAfterChest);
 
-        // Other mod added only Head -> insert missing Chest right after Head so Head stays ahead
+        // ThoraxFirst (default): Head already present -> insert missing Chest right before Head
         int[] customHeadOnly = { 0, 2, 6, 5, 4, 3 };
         Assert.True(VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
             customHeadOnly,
             VitalSurgeryOptions.Default,
-            out int[] withChest));
-        Assert.Equal(new[] { 0, 1, 2, 6, 5, 4, 3 }, withChest);
+            out int[] withChestBeforeHead));
+        Assert.Equal(new[] { 1, 0, 2, 6, 5, 4, 3 }, withChestBeforeHead);
+
+        // HeadFirst: Chest already present -> insert missing Head right before Chest
+        var headFirst = new VitalSurgeryOptions(true, true, true, true, VitalSurgeryOrder.HeadFirst);
+        Assert.True(VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
+            customChestOnly,
+            headFirst,
+            out int[] withHeadBeforeChest));
+        Assert.Equal(new[] { 0, 1, 2, 6, 5, 4, 3 }, withHeadBeforeChest);
+
+        // HeadFirst: Head already present -> insert missing Chest right after Head
+        Assert.True(VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
+            customHeadOnly,
+            headFirst,
+            out int[] withChestAfterHead));
+        Assert.Equal(new[] { 0, 1, 2, 6, 5, 4, 3 }, withChestAfterHead);
     }
 
     [Theory]
-    [InlineData(new[] { 2, 0, 6 }, new[] { 2, 0, 1, 6 })] // Head at non-zero index -> Chest inserted right after Head
-    [InlineData(new[] { 2, 6, 0 }, new[] { 2, 6, 0, 1 })] // Head at trailing boundary -> Chest appended after Head
-    [InlineData(new[] { 2, 1, 6 }, new[] { 2, 0, 1, 6 })] // Chest at non-zero index -> Head inserted right before Chest
+    [InlineData(VitalSurgeryOrder.ThoraxFirst, new[] { 2, 0, 6 }, new[] { 2, 1, 0, 6 })] // Head at non-zero index -> Chest inserted right before Head
+    [InlineData(VitalSurgeryOrder.ThoraxFirst, new[] { 2, 6, 1 }, new[] { 2, 6, 1, 0 })] // Chest at trailing boundary -> Head appended after Chest
+    [InlineData(VitalSurgeryOrder.ThoraxFirst, new[] { 2, 1, 6 }, new[] { 2, 1, 0, 6 })] // Chest at non-zero index -> Head inserted right after Chest
+    [InlineData(VitalSurgeryOrder.HeadFirst, new[] { 2, 0, 6 }, new[] { 2, 0, 1, 6 })]   // Head at non-zero index -> Chest inserted right after Head
+    [InlineData(VitalSurgeryOrder.HeadFirst, new[] { 2, 6, 0 }, new[] { 2, 6, 0, 1 })]   // Head at trailing boundary -> Chest appended after Head
+    [InlineData(VitalSurgeryOrder.HeadFirst, new[] { 2, 1, 6 }, new[] { 2, 0, 1, 6 })]   // Chest at non-zero index -> Head inserted right before Chest
     public void TryBuildPrioritizedBodyParts_HandlesNonZeroAndTrailingPartialCustomOrders(
+        VitalSurgeryOrder order,
         int[] existingCustom,
         int[] expected)
     {
+        var options = new VitalSurgeryOptions(true, true, true, true, order);
         bool changed = VitalSurgeryPolicy.TryBuildPrioritizedBodyParts(
             existingCustom,
-            VitalSurgeryOptions.Default,
+            options,
             out int[] prioritized);
 
         Assert.True(changed);
@@ -291,23 +327,32 @@ public sealed class VitalSurgeryPolicyTests
     }
 
     [Fact]
-    public void TrySelectVitalTarget_DefaultsToHeadBeforeThoraxAndRespectsToggles()
+    public void TrySelectVitalTarget_DefaultsToThoraxBeforeHeadAndRespectsOrderAndToggles()
     {
         Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
             headDestroyed: true,
             thoraxDestroyed: true,
             bodyPartPriority: null,
             VitalSurgeryOptions.Default,
-            out VitalBodyPart both));
-        Assert.Equal(VitalBodyPart.Head, both);
+            out VitalBodyPart bothDefault));
+        Assert.Equal(VitalBodyPart.Thorax, bothDefault);
 
+        var headFirstOpt = new VitalSurgeryOptions(true, true, true, true, VitalSurgeryOrder.HeadFirst);
         Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
-            headDestroyed: false,
+            headDestroyed: true,
             thoraxDestroyed: true,
             bodyPartPriority: null,
+            headFirstOpt,
+            out VitalBodyPart bothHeadFirst));
+        Assert.Equal(VitalBodyPart.Head, bothHeadFirst);
+
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: false,
+            bodyPartPriority: null,
             VitalSurgeryOptions.Default,
-            out VitalBodyPart thoraxOnly));
-        Assert.Equal(VitalBodyPart.Thorax, thoraxOnly);
+            out VitalBodyPart headOnly));
+        Assert.Equal(VitalBodyPart.Head, headOnly);
 
         var thoraxOnlyOpt = new VitalSurgeryOptions(allowHeadSurgery: false, allowThoraxSurgery: true, applyMaxHpPenalty: true);
         Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
@@ -335,16 +380,17 @@ public sealed class VitalSurgeryPolicyTests
     }
 
     [Fact]
-    public void TrySelectVitalTarget_RespectsCustomPriorityPlacingThoraxBeforeHead()
+    public void TrySelectVitalTarget_RespectsCustomPriorityPlacingHeadOrThoraxFirst()
     {
         int[] thoraxFirst = { 1, 0, 2, 6, 5, 4, 3 };
+        var headFirstOpt = new VitalSurgeryOptions(true, true, true, true, VitalSurgeryOrder.HeadFirst);
         Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
             headDestroyed: true,
             thoraxDestroyed: true,
             thoraxFirst,
-            VitalSurgeryOptions.Default,
-            out VitalBodyPart chosen));
-        Assert.Equal(VitalBodyPart.Thorax, chosen);
+            headFirstOpt,
+            out VitalBodyPart chosenThorax));
+        Assert.Equal(VitalBodyPart.Thorax, chosenThorax);
 
         int[] headFirst = { 0, 1, 2, 6, 5, 4, 3 };
         Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
@@ -366,8 +412,17 @@ public sealed class VitalSurgeryPolicyTests
             thoraxDestroyed: true,
             emptyPriority,
             VitalSurgeryOptions.Default,
-            out VitalBodyPart both));
-        Assert.Equal(VitalBodyPart.Head, both);
+            out VitalBodyPart bothDefault));
+        Assert.Equal(VitalBodyPart.Thorax, bothDefault);
+
+        var headFirstOpt = new VitalSurgeryOptions(true, true, true, true, VitalSurgeryOrder.HeadFirst);
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            emptyPriority,
+            headFirstOpt,
+            out VitalBodyPart bothHeadFirst));
+        Assert.Equal(VitalBodyPart.Head, bothHeadFirst);
 
         Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
             headDestroyed: false,
@@ -411,16 +466,13 @@ public sealed class VitalSurgeryPolicyTests
     }
 
     [Theory]
-    [InlineData(true, true, false, true)]   // Prioritize vitals ON + damaged limb -> vitals first
-    [InlineData(true, false, false, true)]  // Prioritize vitals ON + no damaged limb -> vitals
-    [InlineData(false, true, false, false)] // Prioritize vitals OFF + damaged limb (CMS/Surv12 or 4.1 buffless stim) -> let vanilla fix limb first
-    [InlineData(false, false, false, true)] // Prioritize vitals OFF + no damaged limb -> fall back to vitals
-    [InlineData(false, true, true, true)]   // Prioritize vitals OFF + vanilla redirects Common to Head (Stimulator/StimulatorBuffs) -> route to vital instead of wasting charge on healthy Head
-    [InlineData(false, false, true, true)]  // Prioritize vitals OFF + no damaged limb + vanilla redirects Common to Head -> route to vital
-    public void ShouldUseVitalTargetOnCommon_BalancesPriorityLimbFallbackAndHeadRedirect(
+    [InlineData(true, true, true)]   // Prioritize vitals ON + damaged limb -> vitals first
+    [InlineData(true, false, true)]  // Prioritize vitals ON + no damaged limb -> vitals
+    [InlineData(false, true, false)] // Prioritize vitals OFF + damaged limb -> limbs first (for all surgical items)
+    [InlineData(false, false, true)] // Prioritize vitals OFF + no damaged limb -> fall back to vitals
+    public void ShouldUseVitalTargetOnCommon_AppliesConsistentlyAcrossAllSurgicalItems(
         bool prioritizeVitalsOverLimbs,
         bool hasTreatableNonVitalLimb,
-        bool vanillaRedirectsCommonToHead,
         bool expected)
     {
         var options = new VitalSurgeryOptions(
@@ -433,8 +485,67 @@ public sealed class VitalSurgeryPolicyTests
             expected,
             VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
                 hasTreatableNonVitalLimb,
-                vanillaRedirectsCommonToHead,
                 options));
+    }
+
+    [Theory]
+    [InlineData(new[] { 3, 5 }, null, true, 5)]                      // Default fallback prefers legs over arms (Stomach -> legs -> arms)
+    [InlineData(new[] { 2, 3, 5 }, null, true, 2)]                   // Default fallback prefers Stomach first
+    [InlineData(new[] { 3, 4 }, null, true, 4)]                      // RightArm before LeftArm (matches vanilla CMS priority)
+    [InlineData(new[] { 3, 5 }, new[] { 3, 5 }, true, 3)]            // Explicit BodyPartPriority honored
+    [InlineData(new[] { 3, 5 }, new[] { 0, 1, 3, 5 }, true, 3)]      // Vitals in BodyPartPriority ignored when choosing non-vital limb
+    [InlineData(new[] { 3 }, new[] { 6, 5 }, true, 3)]               // Falls back to treatable limb not listed in BodyPartPriority
+    [InlineData(new int[0], new[] { 2, 6, 5, 4, 3 }, false, -1)]     // No treatable limbs -> false
+    [InlineData(new[] { 0, 1 }, new[] { 0, 1, 2 }, false, -1)]       // Vital ordinals ignored
+    public void TrySelectNonVitalLimbTarget_RespectsPriorityAndVanillaLimbOrder(
+        int[] treatableNonVitals,
+        int[]? bodyPartPriority,
+        bool expectedResult,
+        int expectedOrdinal)
+    {
+        bool actual = VitalSurgeryPolicy.TrySelectNonVitalLimbTarget(
+            bodyPartPriority,
+            treatableNonVitals,
+            out int selected);
+
+        Assert.Equal(expectedResult, actual);
+        Assert.Equal(expectedOrdinal, selected);
+    }
+
+    [Theory]
+    [InlineData(true, true, 1, true, 3, false, true, 1)]   // CMS, ON, Thorax + LeftArm -> Thorax
+    [InlineData(true, true, 1, true, 3, true, true, 1)]    // VitalStim, ON, Thorax + LeftArm -> Thorax
+    [InlineData(true, false, -1, true, 3, false, false, -1)] // CMS, ON, LeftArm only -> leave vanilla
+    [InlineData(true, false, -1, true, 3, true, true, 3)]  // VitalStim, ON, LeftArm only -> LeftArm (avoid vanilla Head redirect)
+    [InlineData(false, true, 1, true, 3, false, false, -1)] // CMS, OFF, Thorax + LeftArm -> leave vanilla (limb first)
+    [InlineData(false, true, 1, true, 3, true, true, 3)]   // VitalStim, OFF, Thorax + LeftArm -> LeftArm first (avoid vanilla Head redirect)
+    [InlineData(false, true, 1, false, -1, false, true, 1)] // CMS, OFF, Thorax only -> Thorax fallback
+    [InlineData(false, true, 1, false, -1, true, true, 1)]  // VitalStim, OFF, Thorax only -> Thorax fallback
+    [InlineData(true, false, -1, false, -1, true, false, -1)] // VitalStim, full health -> leave vanilla (buffs on Head)
+    [InlineData(false, false, -1, false, -1, true, false, -1)] // VitalStim, OFF, full health -> leave vanilla (buffs on Head)
+    public void TrySelectCommonSurgicalTarget_EnforcesUnifiedPriorityWithoutHijackingVanillaKits(
+        bool prioritizeVitals,
+        bool hasVital,
+        int vitalOrdinal,
+        bool hasNonVital,
+        int nonVitalOrdinal,
+        bool vanillaRedirectsCommonToHead,
+        bool expectedResult,
+        int expectedOrdinal)
+    {
+        var options = new VitalSurgeryOptions(true, true, true, prioritizeVitals);
+
+        bool actual = VitalSurgeryPolicy.TrySelectCommonSurgicalTarget(
+            hasVital,
+            vitalOrdinal,
+            hasNonVital,
+            nonVitalOrdinal,
+            vanillaRedirectsCommonToHead,
+            options,
+            out int selected);
+
+        Assert.Equal(expectedResult, actual);
+        Assert.Equal(expectedOrdinal, selected);
     }
 
     [Theory]

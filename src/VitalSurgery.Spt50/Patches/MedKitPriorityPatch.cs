@@ -9,7 +9,7 @@ namespace VitalSurgery.Spt50.Patches;
 
 /// <summary>
 /// Harmony Postfix on MedKitComponent.get_BodyPartPriority().
-/// Prepends enabled vital parts (Head, Thorax) ahead of vanilla surgical-kit limb priorities
+/// Prepends enabled vital parts (in the configured VitalOrder) ahead of vanilla surgical-kit limb priorities
 /// without mutating shared templates or interfering with non-surgical medkits or custom priority mods.
 /// </summary>
 [HarmonyPatch(typeof(MedKitComponent), nameof(MedKitComponent.BodyPartPriority), MethodType.Getter)]

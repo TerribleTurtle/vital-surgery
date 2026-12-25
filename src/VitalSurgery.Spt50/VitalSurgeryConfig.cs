@@ -12,6 +12,7 @@ internal sealed class VitalSurgeryConfig
     public ConfigEntry<bool> AllowThoraxSurgery { get; }
     public ConfigEntry<bool> ApplyMaxHpPenalty { get; }
     public ConfigEntry<bool> PrioritizeVitalsOverLimbs { get; }
+    public ConfigEntry<VitalSurgeryOrder> VitalOrder { get; }
     public ConfigEntry<bool> VerboseDiagnosticLogging { get; }
 
     public VitalSurgeryConfig(ConfigFile config)
@@ -21,18 +22,18 @@ internal sealed class VitalSurgeryConfig
             "Allow Head Surgery",
             true,
             new ConfigDescription(
-                "Allow surgical kits (CMS, Surv12) to restore a blacked-out Head.",
+                "Allow surgical kits and surgical stimulators to restore a blacked-out Head.",
                 null,
-                new ConfigurationManagerAttributes { Order = 30 }));
+                new ConfigurationManagerAttributes { Order = 40 }));
 
         AllowThoraxSurgery = config.Bind(
             GeneralSection,
             "Allow Thorax Surgery",
             true,
             new ConfigDescription(
-                "Allow surgical kits (CMS, Surv12) to restore a blacked-out Thorax.",
+                "Allow surgical kits and surgical stimulators to restore a blacked-out Thorax.",
                 null,
-                new ConfigurationManagerAttributes { Order = 20 }));
+                new ConfigurationManagerAttributes { Order = 30 }));
 
         ApplyMaxHpPenalty = config.Bind(
             GeneralSection,
@@ -41,14 +42,23 @@ internal sealed class VitalSurgeryConfig
             new ConfigDescription(
                 "Apply the surgical kit max-HP reduction (adjusted by Surgery skill) when restoring Head or Thorax. Disable to keep pre-surgery max HP on vital parts; non-vital limbs always use vanilla behavior.",
                 null,
-                new ConfigurationManagerAttributes { Order = 15 }));
+                new ConfigurationManagerAttributes { Order = 25 }));
 
         PrioritizeVitalsOverLimbs = config.Bind(
             GeneralSection,
             "Prioritize Vitals Over Limbs",
             true,
             new ConfigDescription(
-                "When using a surgical kit via quick-slot tap or right-click Use, prioritize blacked Head then Thorax ahead of Stomach, legs, and arms. Disable to leave vanilla/modded kit priority untouched.",
+                "When using any surgical kit or surgical stimulator via quick-slot tap or right-click Use, repair blacked Head/Thorax before Stomach, legs, and arms. Disable to repair blacked limbs first on all surgical items.",
+                null,
+                new ConfigurationManagerAttributes { Order = 20 }));
+
+        VitalOrder = config.Bind(
+            GeneralSection,
+            "Vital Surgery Order",
+            VitalSurgeryOrder.ThoraxFirst,
+            new ConfigDescription(
+                "Choose which destroyed vital body part to repair first when both Head and Thorax are blacked out and enabled (ThoraxFirst or HeadFirst).",
                 null,
                 new ConfigurationManagerAttributes { Order = 10 }));
 
@@ -102,6 +112,7 @@ internal sealed class VitalSurgeryConfig
             AllowHeadSurgery.Value,
             AllowThoraxSurgery.Value,
             ApplyMaxHpPenalty.Value,
-            PrioritizeVitalsOverLimbs.Value);
+            PrioritizeVitalsOverLimbs.Value,
+            VitalOrder.Value);
     }
 }

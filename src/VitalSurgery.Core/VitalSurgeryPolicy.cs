@@ -240,6 +240,60 @@ public static class VitalSurgeryPolicy
         return true;
     }
 
+    /// <summary>
+    /// Decides whether an unqualified (EBodyPart.Common) use of a surgical item should route to
+    /// an eligible destroyed vital part rather than delegating to vanilla non-vital limb handling.
+    /// When vanilla TryGetBodyPartToApply unconditionally redirects Common to Head (e.g. Stimulator
+    /// in SPT 5.0 or non-empty StimulatorBuffs), delegating to vanilla cannot restore a non-vital
+    /// limb and would waste the charge on a healthy Head, so vital routing takes precedence.
+    /// </summary>
+    public static bool ShouldUseVitalTargetOnCommon(
+        bool hasTreatableNonVitalLimb,
+        bool vanillaRedirectsCommonToHead,
+        VitalSurgeryOptions options)
+    {
+        return options.PrioritizeVitalsOverLimbs ||
+               !hasTreatableNonVitalLimb ||
+               vanillaRedirectsCommonToHead;
+    }
+
+    /// <summary>
+    /// Determines whether MedsInHandsOperation.HaveToContinue must be forced false after an effect
+    /// completes to prevent multi-use surgical stimulators (or non-HP-healing surgical items whose
+    /// queued vital part is already restored with no remaining vanilla effect to treat) from
+    /// chain-injecting until resource exhaustion.
+    /// </summary>
+    public static bool ShouldStopSurgicalContinuation(
+        bool hasDestroyedPartSpec,
+        bool isStimulator,
+        bool healsBodyPartHp,
+        bool hasNextBodyPart,
+        int nextBodyPartEnumValue,
+        bool nextBodyPartIsDestroyed,
+        bool nextBodyPartCanApplyVanilla = false)
+    {
+        if (!hasDestroyedPartSpec)
+        {
+            return false;
+        }
+
+        if (isStimulator)
+        {
+            return true;
+        }
+
+        if (!healsBodyPartHp &&
+            hasNextBodyPart &&
+            TryMapVitalBodyPart(nextBodyPartEnumValue, out _) &&
+            !nextBodyPartIsDestroyed &&
+            !nextBodyPartCanApplyVanilla)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     private static float ClampUnit(float value)
     {
         if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)

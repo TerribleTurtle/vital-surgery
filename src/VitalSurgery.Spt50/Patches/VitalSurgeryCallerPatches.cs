@@ -9,6 +9,7 @@ using EFT.UI.DragAndDrop;
 using EFT.UI.Health;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
+using JsonType;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using VitalSurgery.Core;
@@ -197,9 +198,20 @@ internal static class HealingLimbSelectorTryGetLimbsPatch
         }
 
         Meds? meds = item.TryCast<Meds>();
-        if (meds == null || meds.TryCast<Drugs>() != null || meds.TryCast<Stimulator>() != null)
+        if (meds == null || meds.TryCast<Drugs>() != null)
         {
             return;
+        }
+
+        if (meds.TryCast<Stimulator>() != null)
+        {
+            HealthEffectsComponent? healthEffects = meds.GetItemComponent<HealthEffectsComponent>();
+            if (healthEffects == null ||
+                !HealthContext.TryGetDestroyedPartSpec(healthEffects, out DamageEffectSpecification? spec) ||
+                spec == null)
+            {
+                return;
+            }
         }
 
         ActiveHealthController? ahc = healthController.TryCast<ActiveHealthController>();
@@ -278,6 +290,8 @@ internal static class PlayerSetQuickSlotItemPatch
             return true;
         }
 
+        bool applied = false;
+
         try
         {
             InventoryController? invController = __instance.InventoryController;
@@ -294,7 +308,10 @@ internal static class PlayerSetQuickSlotItemPatch
                 return true;
             }
 
-            if (!options.PrioritizeVitalsOverLimbs && ahc.CanApplyItem(meds, EBodyPart.Common))
+            if (!VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
+                    HealthContext.HasTreatableNonVitalLimb(ahc, meds),
+                    HealthContext.VanillaRedirectsCommonToHead(meds),
+                    options))
             {
                 return true;
             }
@@ -303,21 +320,29 @@ internal static class PlayerSetQuickSlotItemPatch
                 invController.IsChangingWeapon ||
                 (__instance.IsInBufferZone && !__instance.CanManipulateWithHandsInBufferZone && !ahc.IsItemForHealing(boundItem)))
             {
-                callback?.Invoke(new Result<IHandsController>());
+                return true;
+            }
+
+            if (ahc.TryTriggerTearGasCoughIfNeeded(boundItem))
+            {
                 return false;
             }
 
+            if (!ahc.ApplyItem(meds, vitalPart, new Il2CppSystem.Nullable<float>()))
+            {
+                return true;
+            }
+
+            applied = true;
             SelfTestHelper.LogVerboseThrottled(
                 $"QuickSlot:{vitalPart}",
-                $"Player.SetQuickSlotItem routed surgical kit to vital part {vitalPart}.");
-            ahc.ApplyItem(meds, vitalPart, new Il2CppSystem.Nullable<float>());
-            callback?.Invoke(new Result<IHandsController>());
+                $"Player.SetQuickSlotItem routed surgical item to vital part {vitalPart}.");
             return false;
         }
         catch (Exception ex)
         {
-            VitalSurgeryPlugin.PluginLog?.LogError($"PlayerSetQuickSlotItemPatch failed: {ex}");
-            return true;
+            VitalSurgeryPlugin.PluginLog?.LogError($"PlayerSetQuickSlotItemPatch failed (applied={applied}): {ex}");
+            return !applied;
         }
     }
 }
@@ -365,20 +390,31 @@ internal static class PlayerHealthControllerApplyItemPatch
             for (int i = 0; i < bodyParts.Length; i++)
             {
                 EBodyPart part = bodyParts[i];
-                if (__instance.CanApplyItem(item, part))
+                if (part == EBodyPart.Common)
                 {
-                    if (part == EBodyPart.Common &&
-                        options.PrioritizeVitalsOverLimbs &&
-                        HealthContext.TryResolveVitalSurgeryTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart prioritizedVital))
+                    if (HealthContext.TryResolveVitalSurgeryTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart vitalTarget) &&
+                        VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
+                            HealthContext.HasTreatableNonVitalLimb(__instance, meds),
+                            HealthContext.VanillaRedirectsCommonToHead(meds),
+                            options))
                     {
-                        resolvedParts.Add(prioritizedVital);
+                        resolvedParts.Add(vitalTarget);
                         needsVitalOverride = true;
-                    }
-                    else
-                    {
-                        resolvedParts.Add(part);
+                        continue;
                     }
 
+                    if (__instance.CanApplyItem(item, part))
+                    {
+                        resolvedParts.Add(part);
+                        continue;
+                    }
+
+                    return true;
+                }
+
+                if (__instance.CanApplyItem(item, part))
+                {
+                    resolvedParts.Add(part);
                     continue;
                 }
 
@@ -428,7 +464,9 @@ internal static class PlayerHealthControllerApplyItemPatch
 }
 
 /// <summary>
-/// Starts the surgical MedEffect on enabled destroyed Head/Thorax when vanilla DoMedEffect returns null.
+/// Intercepts DoMedEffect before vanilla TryGetBodyPartToApply so surgical items (including
+/// surgical stimulators whose Stimulator/StimulatorBuffs fallback would redirect Chest to Head)
+/// start MedEffect directly on the enabled destroyed vital part.
 /// </summary>
 [HarmonyPatch(
     typeof(ActiveHealthController),
@@ -436,45 +474,149 @@ internal static class PlayerHealthControllerApplyItemPatch
     new[] { typeof(Item), typeof(EBodyPart), typeof(Il2CppSystem.Nullable<float>) })]
 internal static class ActiveHealthControllerDoMedEffectPatch
 {
-    [HarmonyPostfix]
-    public static void Postfix(
+    [HarmonyPrefix]
+    public static bool Prefix(
         ActiveHealthController? __instance,
         Item? item,
         EBodyPart bodyPart,
         Il2CppSystem.Nullable<float> amount,
         ref IHealthEffect? __result)
     {
-        if (__result != null || __instance == null || item == null)
+        if (__instance == null || item == null)
         {
-            return;
+            return true;
         }
 
         Meds? meds = item.TryCast<Meds>();
         if (meds == null)
         {
-            return;
+            return true;
         }
 
         VitalSurgeryConfig? config = VitalSurgeryPlugin.PluginConfig;
         if (config == null)
+        {
+            return true;
+        }
+
+        try
+        {
+            VitalSurgeryOptions options = config.ToOptions();
+            if (!HealthContext.TryResolveVitalSurgeryTarget(__instance, meds, bodyPart, options, out EBodyPart targetPart))
+            {
+                return true;
+            }
+
+            if (bodyPart == EBodyPart.Common &&
+                !VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
+                    HealthContext.HasTreatableNonVitalLimb(__instance, meds),
+                    HealthContext.VanillaRedirectsCommonToHead(meds),
+                    options))
+            {
+                return true;
+            }
+
+            IHealthEffect? started = HealthContext.StartVitalMedEffect(__instance, meds, targetPart);
+            if (started == null)
+            {
+                return true;
+            }
+
+            __result = started;
+            SelfTestHelper.LogVerbose(
+                $"DoMedEffect started vital surgery MedEffect on {targetPart} (requested={bodyPart}).");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            VitalSurgeryPlugin.PluginLog?.LogError($"ActiveHealthControllerDoMedEffectPatch failed: {ex}");
+            return true;
+        }
+    }
+}
+
+/// <summary>
+/// Stops multi-use surgical stimulators (and non-HP-healing surgical items whose queued vital
+/// part is already restored) from chain-injecting until HpResource reaches zero.
+/// </summary>
+[HarmonyPatch(
+    typeof(Player.MedsController.MedsInHandsOperation),
+    nameof(Player.MedsController.MedsInHandsOperation.HaveToContinue))]
+internal static class MedsInHandsOperationHaveToContinuePatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(
+        Player.MedsController.MedsInHandsOperation? __instance,
+        ref bool __result)
+    {
+        if (!__result || __instance == null)
         {
             return;
         }
 
         try
         {
-            if (!HealthContext.TryResolveVitalSurgeryTarget(__instance, meds, bodyPart, config.ToOptions(), out EBodyPart targetPart))
+            Player.MedsController? controller = __instance._controller;
+            Item? item = controller?.Item;
+            if (controller == null || item == null)
             {
                 return;
             }
 
-            __result = HealthContext.StartVitalMedEffect(__instance, meds, targetPart);
-            SelfTestHelper.LogVerbose(
-                $"DoMedEffect started vital surgery MedEffect on {targetPart} (success={__result != null}).");
+            ActiveHealthController? ahc = controller._player?.HealthController?.TryCast<ActiveHealthController>();
+            if (ahc != null && HealthContext.IsAiController(ahc))
+            {
+                return;
+            }
+
+            HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+            if (healthEffects == null ||
+                !HealthContext.TryGetDestroyedPartSpec(healthEffects, out DamageEffectSpecification? spec) ||
+                spec == null)
+            {
+                return;
+            }
+
+            bool isStimulator = item.TryCast<Stimulator>() != null;
+            MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+            bool healsBodyPartHp = medKit != null && medKit.HpResourceRate > 0f;
+
+            bool hasNextBodyPart = false;
+            int nextPartOrdinal = -1;
+            bool nextPartDestroyed = false;
+            bool nextPartCanApplyVanilla = false;
+
+            if (!isStimulator)
+            {
+                Il2CppSystem.Collections.Generic.Queue<EBodyPart>? queue = __instance._bodyPartQueue;
+                if (queue != null && queue.Count > 0 && ahc != null && !ahc.WasCollected)
+                {
+                    EBodyPart nextPart = queue.Peek();
+                    hasNextBodyPart = true;
+                    nextPartOrdinal = (int)nextPart;
+                    nextPartDestroyed = ahc.IsBodyPartDestroyed(nextPart);
+                    nextPartCanApplyVanilla = HealthContext.CanApplyVanillaToBodyPart(ahc, item, nextPart);
+                }
+            }
+
+            if (VitalSurgeryPolicy.ShouldStopSurgicalContinuation(
+                    hasDestroyedPartSpec: true,
+                    isStimulator: isStimulator,
+                    healsBodyPartHp: healsBodyPartHp,
+                    hasNextBodyPart: hasNextBodyPart,
+                    nextBodyPartEnumValue: nextPartOrdinal,
+                    nextBodyPartIsDestroyed: nextPartDestroyed,
+                    nextBodyPartCanApplyVanilla: nextPartCanApplyVanilla))
+            {
+                __result = false;
+                SelfTestHelper.LogVerboseThrottled(
+                    $"HaveToContinue:Stop:{item.TemplateId}",
+                    $"MedsInHandsOperation.HaveToContinue stopped repeat loop for surgical item {item.TemplateId}.");
+            }
         }
         catch (Exception ex)
         {
-            VitalSurgeryPlugin.PluginLog?.LogError($"ActiveHealthControllerDoMedEffectPatch failed: {ex}");
+            VitalSurgeryPlugin.PluginLog?.LogError($"MedsInHandsOperationHaveToContinuePatch failed: {ex}");
         }
     }
 }

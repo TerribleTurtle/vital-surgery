@@ -41,7 +41,8 @@ public sealed class VitalSurgeryPlugin : BaseUnityPlugin
             MethodInfo tryGetLimbsPostfix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.TryGetLimbsToHealPostfix));
             MethodInfo setQuickSlotPrefix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.SetQuickSlotItemPrefix));
             MethodInfo applyItemPrefix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.PlayerApplyItemPrefix));
-            MethodInfo doMedEffectPostfix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.DoMedEffectPostfix));
+            MethodInfo doMedEffectPrefix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.DoMedEffectPrefix));
+            MethodInfo haveToContinuePostfix = RequirePatchMethod(typeof(VitalSurgeryCallerPatches), nameof(VitalSurgeryCallerPatches.MedsOperationHaveToContinuePostfix));
 
             _harmony.Patch(reflection.RestoreBodyPartMethod, prefix: new HarmonyMethod(restorePrefix));
             _harmony.Patch(reflection.MedKitBodyPartPriorityGetter, postfix: new HarmonyMethod(medKitPriorityPostfix));
@@ -51,7 +52,8 @@ public sealed class VitalSurgeryPlugin : BaseUnityPlugin
             _harmony.Patch(reflection.HealingSelectorTryGetLimbsMethod, postfix: new HarmonyMethod(tryGetLimbsPostfix));
             _harmony.Patch(reflection.PlayerSetQuickSlotItemMethod, prefix: new HarmonyMethod(setQuickSlotPrefix));
             _harmony.Patch(reflection.PlayerApplyItemMethod, prefix: new HarmonyMethod(applyItemPrefix));
-            _harmony.Patch(reflection.DoMedEffectMethod, postfix: new HarmonyMethod(doMedEffectPostfix));
+            _harmony.Patch(reflection.DoMedEffectMethod, prefix: new HarmonyMethod(doMedEffectPrefix));
+            _harmony.Patch(reflection.MedsOperationHaveToContinueMethod, postfix: new HarmonyMethod(haveToContinuePostfix));
 
             Logger.LogInfo($"[{PluginInfo.Name}] Ready v{PluginInfo.Version}");
         }

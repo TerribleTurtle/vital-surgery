@@ -100,12 +100,14 @@ internal static class HealthContext
         bool hasMedKit = medKit != null;
         float resource = medKit != null ? medKit.HpResource : 0f;
         float specCost = spec.Cost;
+        float resourceUsageMultiplier = controller.GetItemResourceUsageMultiplier(item);
         if (!VitalSurgeryPolicy.CanAffordDestroyedPart(
                 hasDestroyedPartSpec: true,
                 hasMedKit: hasMedKit,
                 initialKitResource: resource,
                 remainingResource: resource,
-                specCost: specCost))
+                specCost: specCost,
+                resourceUsageMultiplier: resourceUsageMultiplier))
         {
             return false;
         }
@@ -159,6 +161,75 @@ internal static class HealthContext
         return true;
     }
 
+    private static readonly EBodyPart[] NonVitalBodyParts =
+    {
+        EBodyPart.Stomach,
+        EBodyPart.LeftArm,
+        EBodyPart.RightArm,
+        EBodyPart.LeftLeg,
+        EBodyPart.RightLeg
+    };
+
+    public static bool HasTreatableNonVitalLimb(ActiveHealthController? controller, Item? item)
+    {
+        if (controller == null || controller.WasCollected || item == null)
+        {
+            return false;
+        }
+
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        if (healthEffects == null)
+        {
+            return false;
+        }
+
+        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+        float resourceUsageMultiplier = controller.GetItemResourceUsageMultiplier(item);
+        for (int i = 0; i < NonVitalBodyParts.Length; i++)
+        {
+            if (controller.CanApplyToBodyPart(healthEffects, medKit, NonVitalBodyParts[i], resourceUsageMultiplier))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool CanApplyVanillaToBodyPart(ActiveHealthController? controller, Item? item, EBodyPart bodyPart)
+    {
+        if (controller == null || controller.WasCollected || item == null)
+        {
+            return false;
+        }
+
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        if (healthEffects == null)
+        {
+            return false;
+        }
+
+        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+        float resourceUsageMultiplier = controller.GetItemResourceUsageMultiplier(item);
+        return controller.CanApplyToBodyPart(healthEffects, medKit, bodyPart, resourceUsageMultiplier);
+    }
+
+    public static bool VanillaRedirectsCommonToHead(Item? item)
+    {
+        if (item == null)
+        {
+            return false;
+        }
+
+        if (item.TryCast<Stimulator>() != null)
+        {
+            return true;
+        }
+
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        return healthEffects != null && !string.IsNullOrEmpty(healthEffects.StimulatorBuffs);
+    }
+
     public static IHealthEffect? StartVitalMedEffect(ActiveHealthController controller, Meds meds, EBodyPart targetPart)
     {
         float startDelay = ResolveMedEffectStartDelay(meds);
@@ -204,6 +275,11 @@ internal static class HealthContext
             return 0f;
         }
 
+        if (item.TryCast<Drugs>() != null)
+        {
+            return medSettings.DrugsStartDelay;
+        }
+
         if (item.TryCast<MedKit>() != null)
         {
             return medSettings.MedKitStartDelay;
@@ -212,6 +288,11 @@ internal static class HealthContext
         if (item.TryCast<Medical>() != null)
         {
             return medSettings.MedicalStartDelay;
+        }
+
+        if (item.TryCast<Stimulator>() != null)
+        {
+            return medSettings.StimulatorStartDelay;
         }
 
         return medSettings.StartDelay;

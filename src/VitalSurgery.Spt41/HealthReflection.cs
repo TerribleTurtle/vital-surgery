@@ -38,12 +38,13 @@ internal sealed class HealthReflection
     public MethodInfo HealingSelectorTryGetLimbsMethod { get; }
     public MethodInfo PlayerSetQuickSlotItemMethod { get; }
     public MethodInfo MedKitBodyPartPriorityGetter { get; }
+    public MethodInfo MedsOperationHaveToContinueMethod { get; }
 
     public FieldInfo PlayerField { get; }
     public FieldInfo BodyPartRestoredEventField { get; }
     public FieldInfo BaseBodyStateDictField { get; }
     public FieldInfo BaseSkillManagerField { get; }
-    public FieldInfo? BaseSettingsField { get; }
+    public PropertyInfo? BaseSettingsProperty { get; }
 
     public FieldInfo BodyPartStateIsDestroyedField { get; }
     public FieldInfo BodyPartStateHealthField { get; }
@@ -68,6 +69,10 @@ internal sealed class HealthReflection
     public FieldInfo HealthBarBodyPartField { get; }
     public FieldInfo HealthBarAnimatorField { get; }
     public int HealthBarHighlightedHash { get; }
+    public FieldInfo MedsOperationControllerField { get; }
+    public FieldInfo MedsOperationBodyPartQueueField { get; }
+    public PropertyInfo HandsControllerItemProperty { get; }
+    public FieldInfo HandsControllerPlayerField { get; }
 
     private HealthReflection(
         MethodInfo restoreBodyPartMethod,
@@ -79,11 +84,12 @@ internal sealed class HealthReflection
         MethodInfo healingSelectorTryGetLimbsMethod,
         MethodInfo playerSetQuickSlotItemMethod,
         MethodInfo medKitBodyPartPriorityGetter,
+        MethodInfo medsOperationHaveToContinueMethod,
         FieldInfo playerField,
         FieldInfo bodyPartRestoredEventField,
         FieldInfo baseBodyStateDictField,
         FieldInfo baseSkillManagerField,
-        FieldInfo? baseSettingsField,
+        PropertyInfo? baseSettingsProperty,
         FieldInfo bodyPartStateIsDestroyedField,
         FieldInfo bodyPartStateHealthField,
         PropertyInfo healthEffectsDamageEffectsProperty,
@@ -103,7 +109,11 @@ internal sealed class HealthReflection
         FieldInfo healthBarHealthControllerField,
         FieldInfo healthBarBodyPartField,
         FieldInfo healthBarAnimatorField,
-        int healthBarHighlightedHash)
+        int healthBarHighlightedHash,
+        FieldInfo medsOperationControllerField,
+        FieldInfo medsOperationBodyPartQueueField,
+        PropertyInfo handsControllerItemProperty,
+        FieldInfo handsControllerPlayerField)
     {
         RestoreBodyPartMethod = restoreBodyPartMethod;
         DoMedEffectMethod = doMedEffectMethod;
@@ -114,11 +124,12 @@ internal sealed class HealthReflection
         HealingSelectorTryGetLimbsMethod = healingSelectorTryGetLimbsMethod;
         PlayerSetQuickSlotItemMethod = playerSetQuickSlotItemMethod;
         MedKitBodyPartPriorityGetter = medKitBodyPartPriorityGetter;
+        MedsOperationHaveToContinueMethod = medsOperationHaveToContinueMethod;
         PlayerField = playerField;
         BodyPartRestoredEventField = bodyPartRestoredEventField;
         BaseBodyStateDictField = baseBodyStateDictField;
         BaseSkillManagerField = baseSkillManagerField;
-        BaseSettingsField = baseSettingsField;
+        BaseSettingsProperty = baseSettingsProperty;
         BodyPartStateIsDestroyedField = bodyPartStateIsDestroyedField;
         BodyPartStateHealthField = bodyPartStateHealthField;
         HealthEffectsDamageEffectsProperty = healthEffectsDamageEffectsProperty;
@@ -139,6 +150,10 @@ internal sealed class HealthReflection
         HealthBarBodyPartField = healthBarBodyPartField;
         HealthBarAnimatorField = healthBarAnimatorField;
         HealthBarHighlightedHash = healthBarHighlightedHash;
+        MedsOperationControllerField = medsOperationControllerField;
+        MedsOperationBodyPartQueueField = medsOperationBodyPartQueueField;
+        HandsControllerItemProperty = handsControllerItemProperty;
+        HandsControllerPlayerField = handsControllerPlayerField;
     }
 
     public static bool TryResolve(ManualLogSource log, out HealthReflection? resolved)
@@ -191,6 +206,18 @@ internal sealed class HealthReflection
             typeof(MedKitComponent),
             nameof(MedKitComponent.BodyPartPriority));
 
+        Type medsOperationType = typeof(Player.MedsController.MedsInHandsOperation);
+        MethodInfo? medsOperationHaveToContinueMethod = AccessTools.Method(
+            medsOperationType,
+            nameof(Player.MedsController.MedsInHandsOperation.HaveToContinue),
+            Type.EmptyTypes);
+        FieldInfo? medsOperationControllerField = AccessTools.Field(medsOperationType, "_controller")
+            ?? FindUniqueFieldByType(medsOperationType, typeof(Player.MedsController));
+        FieldInfo? medsOperationBodyPartQueueField = AccessTools.Field(medsOperationType, "_bodyPartQueue")
+            ?? FindUniqueFieldByType(medsOperationType, typeof(Queue<EBodyPart>));
+        PropertyInfo? handsControllerItemProperty = AccessTools.Property(typeof(Player.MedsController), nameof(Player.MedsController.Item));
+        FieldInfo? handsControllerPlayerField = AccessTools.Field(typeof(Player.MedsController), "_player");
+
         Type? openBodyPartStateType = baseType.GetNestedType("BodyPartState", BindingFlags.Public | BindingFlags.NonPublic);
         if (openBodyPartStateType == null)
         {
@@ -206,7 +233,7 @@ internal sealed class HealthReflection
         Type expectedBodyStateDictType = typeof(Dictionary<,>).MakeGenericType(typeof(EBodyPart), closedBodyPartStateType);
         FieldInfo? baseBodyStateDictField = FindUniqueFieldByType(baseType, expectedBodyStateDictType);
         FieldInfo? baseSkillManagerField = FindUniqueFieldByType(baseType, typeof(SkillManager));
-        FieldInfo? baseSettingsField = baseType.GetField("_settings", AnyStatic);
+        PropertyInfo? baseSettingsProperty = baseType.GetProperty("_settings", AnyStatic);
 
         FieldInfo? stateIsDestroyedField = AccessTools.Field(closedBodyPartStateType, "IsDestroyed");
         FieldInfo? stateHealthField = AccessTools.Field(closedBodyPartStateType, "Health");
@@ -299,6 +326,11 @@ internal sealed class HealthReflection
             healingSelectorTryGetLimbsMethod == null ||
             playerSetQuickSlotItemMethod == null ||
             medKitBodyPartPriorityGetter == null ||
+            medsOperationHaveToContinueMethod == null ||
+            medsOperationControllerField == null ||
+            medsOperationBodyPartQueueField == null ||
+            handsControllerItemProperty == null ||
+            handsControllerPlayerField == null ||
             playerField == null ||
             restoredEventField == null ||
             baseBodyStateDictField == null ||
@@ -328,7 +360,9 @@ internal sealed class HealthReflection
                 $"ApplyItem={playerApplyItemMethod != null}, IsInteractive={switcherIsInteractiveMethod != null}, " +
                 $"UseItem={uiContextUseItemMethod != null}, OnPointerEnter={healthBarOnPointerEnterMethod != null}, " +
                 $"TryGetLimbs={healingSelectorTryGetLimbsMethod != null}, SetQuickSlot={playerSetQuickSlotItemMethod != null}, " +
-                $"Priority={medKitBodyPartPriorityGetter != null}, Player={playerField != null}, " +
+                $"Priority={medKitBodyPartPriorityGetter != null}, HaveToContinue={medsOperationHaveToContinueMethod != null}, " +
+                $"MedsOpFields={medsOperationControllerField != null && medsOperationBodyPartQueueField != null && handsControllerItemProperty != null && handsControllerPlayerField != null}, " +
+                $"Player={playerField != null}, " +
                 $"RestoredEvent={restoredEventField != null}, BodyStateDict={baseBodyStateDictField != null}, " +
                 $"SkillManager={baseSkillManagerField != null}, IsDestroyed={stateIsDestroyedField != null}, " +
                 $"Health={stateHealthField != null}, DamageEffects={healthEffectsDamageEffectsProp != null}, " +
@@ -352,11 +386,12 @@ internal sealed class HealthReflection
             healingSelectorTryGetLimbsMethod,
             playerSetQuickSlotItemMethod,
             medKitBodyPartPriorityGetter,
+            medsOperationHaveToContinueMethod,
             playerField,
             restoredEventField,
             baseBodyStateDictField,
             baseSkillManagerField,
-            baseSettingsField,
+            baseSettingsProperty,
             stateIsDestroyedField,
             stateHealthField,
             healthEffectsDamageEffectsProp,
@@ -376,7 +411,11 @@ internal sealed class HealthReflection
             healthBarHealthControllerField,
             healthBarBodyPartField,
             healthBarAnimatorField,
-            highlightedHash);
+            highlightedHash,
+            medsOperationControllerField,
+            medsOperationBodyPartQueueField,
+            handsControllerItemProperty,
+            handsControllerPlayerField);
         return true;
     }
 
@@ -533,6 +572,68 @@ internal sealed class HealthReflection
         return true;
     }
 
+    private static readonly EBodyPart[] NonVitalBodyParts =
+    {
+        EBodyPart.Stomach,
+        EBodyPart.LeftArm,
+        EBodyPart.RightArm,
+        EBodyPart.LeftLeg,
+        EBodyPart.RightLeg
+    };
+
+    public bool HasTreatableNonVitalLimb(ActiveHealthController controller, Item? item)
+    {
+        if (item == null)
+        {
+            return false;
+        }
+
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        if (healthEffects == null)
+        {
+            return false;
+        }
+
+        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+        for (int i = 0; i < NonVitalBodyParts.Length; i++)
+        {
+            if (controller.CanApplyToBodyPart(healthEffects, medKit, NonVitalBodyParts[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool CanApplyVanillaToBodyPart(ActiveHealthController controller, Item? item, EBodyPart bodyPart)
+    {
+        if (item == null)
+        {
+            return false;
+        }
+
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        if (healthEffects == null)
+        {
+            return false;
+        }
+
+        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+        return controller.CanApplyToBodyPart(healthEffects, medKit, bodyPart);
+    }
+
+    public bool VanillaRedirectsCommonToHead(Item? item)
+    {
+        if (item == null)
+        {
+            return false;
+        }
+
+        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        return healthEffects != null && !string.IsNullOrEmpty(healthEffects.StimulatorBuffs);
+    }
+
     public IHealthEffect? StartVitalMedEffect(ActiveHealthController controller, Meds meds, EBodyPart targetPart)
     {
         float startDelay = ResolveMedEffectStartDelay(meds);
@@ -567,16 +668,20 @@ internal sealed class HealthReflection
     {
         try
         {
-            object? settings = BaseSettingsField?.GetValue(null);
+            object? settings = BaseSettingsProperty?.GetValue(null);
             object? effects = settings?.GetType().GetField("Effects", AnyInstance)?.GetValue(settings);
             object? medSettings = effects?.GetType().GetField("MedEffect", AnyInstance)?.GetValue(effects);
             if (medSettings != null)
             {
-                string fieldName = item is MedKit
-                    ? "MedKitStartDelay"
-                    : item is Medical
-                        ? "MedicalStartDelay"
-                        : "StartDelay";
+                string fieldName = item is Drugs
+                    ? "DrugsStartDelay"
+                    : item is MedKit
+                        ? "MedKitStartDelay"
+                        : item is Medical
+                            ? "MedicalStartDelay"
+                            : item is Stimulator
+                                ? "StimulatorStartDelay"
+                                : "StartDelay";
                 FieldInfo? delayField = medSettings.GetType().GetField(fieldName, AnyInstance)
                     ?? medSettings.GetType().GetField("StartDelay", AnyInstance);
                 if (delayField?.GetValue(medSettings) is float delay)
@@ -585,9 +690,9 @@ internal sealed class HealthReflection
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Fall through to safe default delay.
+            VitalSurgeryPlugin.Log?.LogWarning($"ResolveMedEffectStartDelay fell back to 0f: {ex.Message}");
         }
 
         return 0f;

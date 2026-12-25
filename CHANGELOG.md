@@ -2,6 +2,22 @@
 
 All notable changes to Vital Surgery are documented here.
 
+## [2.0.2]
+
+> SPT `5.0.x` (BepInXDX / IL2CPP) · No server mod needed
+> Extract `VitalSurgery-2.0.2.zip` into your SPT root folder so the files land in `BepInEx/plugins/VitalSurgery/`.
+> Still on SPT `4.1.x`? Use [`v1.0.2`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.2).
+
+### Added
+- Full support for modded surgical stimulators (such as Vital Stim: `Stimulator` items with `DestroyedPart`, optional `StimulatorBuffs`, empty `BodyPartPriority`, and `MaxHpResource` `0`, `1`, or `2+`) across hotbar tap, hold-hotbar limb wheel, right-click Use, and Health-tab drag-and-drop while keeping normal stims untouched.
+- Concrete Postfix on `Player.MedsController.MedsInHandsOperation.HaveToContinue` to prevent multi-use (`MaxHpResource >= 2`) surgical stimulators from chain-injecting until depleted.
+
+### Fixed
+- Fixed the standalone SPT 5.0 hotbar quick-slot (`Player.SetQuickSlotItem`) IL2CPP callback / double-apply bug affecting CMS, Surv12, and surgical stimulators, and restored SPT 5.0's tear-gas cough check without double-triggering or bypassing tear gas.
+- Converted `ActiveHealthController.DoMedEffect` from Postfix to Prefix so surgical stimulators apply directly to blacked Thorax/Head instead of vanilla's `Stimulator`/`StimulatorBuffs` fallback redirecting `Chest` to `Head`, and added vanilla `StimulatorStartDelay` / `DrugsStartDelay` handling.
+- Replaced `CanApplyItem(..., Common)` limb checks with per-limb `CanApplyToBodyPart` (`HasTreatableNonVitalLimb`) plus a vanilla `Common -> Head` redirect guard so turning off `Prioritize Vitals Over Limbs` fixes blacked limbs first for surgical kits while preventing surgical stimulators from wasting charges on a healthy Head, and forwarded `GetItemResourceUsageMultiplier` into vital-target affordability checks.
+- Kept zero shared-generic hooks (`10/10` patches resolved, `0` warnings and `0` `SPTIL009` findings in `spt-il2cpp-doctor`).
+
 ## [2.0.1]
 
 > SPT `5.0.x` (BepInXDX / IL2CPP) · No server mod needed
@@ -23,6 +39,20 @@ All notable changes to Vital Surgery are documented here.
 - Lets CMS and Surv12 kits repair a blacked-out Head or Thorax via drag-and-drop, the hold-hotbar limb wheel, right-click Use, and hotbar tap.
 - Restores blacked Head and Thorax at `1` HP with normal Surgery-skill max-HP loss by default, or keeps pre-surgery max HP when `Apply Max HP Penalty` is turned off.
 - Forwards SPT 5.0's surgical kit resource multiplier into affordability checks and uses native IL2CPP class and owner guards so Hideout, Stash, and AI bots stay on the vanilla path.
+
+## [1.0.2]
+
+> SPT `4.1.x` (BepInEx 5) · No server mod needed
+> Extract `VitalSurgery-1.0.2.zip` into your SPT root folder so the files land in `BepInEx/plugins/VitalSurgery/`.
+
+### Added
+- Full support for modded surgical stimulators (such as Vital Stim: `Stimulator` items with `DestroyedPart`, optional `StimulatorBuffs`, empty `BodyPartPriority`, and `MaxHpResource` `0`, `1`, or `2+`) across hotbar tap, hold-hotbar limb wheel, right-click Use, and Health-tab drag-and-drop while keeping normal stims untouched.
+- Concrete Postfix on `Player.MedsController.MedsInHandsOperation.HaveToContinue` to prevent multi-use (`MaxHpResource >= 2`) surgical stimulators from chain-injecting until depleted.
+
+### Fixed
+- Converted `ActiveHealthController.DoMedEffect` from Postfix to Prefix so surgical stimulators apply directly to blacked Thorax/Head instead of vanilla's `StimulatorBuffs` fallback redirecting `Chest` to `Head`, and fixed SPT 4.1's static `_settings` property lookup so `StimulatorStartDelay` / `DrugsStartDelay` / `MedKitStartDelay` / `MedicalStartDelay` match vanilla.
+- Replaced `CanApplyItem(..., Common)` limb checks with per-limb `CanApplyToBodyPart` (`HasTreatableNonVitalLimb`) plus a vanilla `Common -> Head` redirect guard so turning off `Prioritize Vitals Over Limbs` fixes blacked limbs first for surgical kits (and buffless surgical stimulators) while preventing `StimulatorBuffs` items from wasting charges on a healthy Head.
+- Added post-apply exception isolation in `Player.SetQuickSlotItem` so a post-apply error cannot fall through and double-trigger vanilla quick-slot use.
 
 ## [1.0.1]
 

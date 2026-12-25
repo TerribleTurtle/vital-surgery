@@ -486,6 +486,84 @@ internal sealed class HealthReflection
         return spec != null;
     }
 
+    public bool TryResolveSurgicalTarget(
+        ActiveHealthController controller,
+        Item? item,
+        EBodyPart requestedPart,
+        VitalSurgeryOptions options,
+        out EBodyPart resolvedPart)
+    {
+        resolvedPart = default;
+
+        if (!TryValidateSurgicalItem(
+                controller,
+                item,
+                out HealthEffectsComponent? healthEffects,
+                out MedKitComponent? medKit) ||
+            item == null ||
+            healthEffects == null)
+        {
+            return false;
+        }
+
+        IHealthController healthView = controller;
+        if (requestedPart == EBodyPart.Common)
+        {
+            int[]? priorityOrdinals = ExtractPriorityOrdinals(medKit);
+            bool headDestroyed = healthView.IsBodyPartDestroyed(EBodyPart.Head);
+            bool chestDestroyed = healthView.IsBodyPartDestroyed(EBodyPart.Chest);
+            bool hasVital = VitalSurgeryPolicy.TrySelectVitalTarget(
+                headDestroyed,
+                chestDestroyed,
+                priorityOrdinals,
+                options,
+                out VitalBodyPart selectedVital);
+            int vitalOrdinal = selectedVital == VitalBodyPart.Head ? (int)EBodyPart.Head : (int)EBodyPart.Chest;
+
+            int[] treatableNonVitals = CollectTreatableNonVitalOrdinals(controller, healthEffects, medKit);
+            bool hasNonVital = VitalSurgeryPolicy.TrySelectNonVitalLimbTarget(
+                priorityOrdinals,
+                treatableNonVitals,
+                out int nonVitalOrdinal);
+
+            if (!VitalSurgeryPolicy.TrySelectCommonSurgicalTarget(
+                    hasVital,
+                    vitalOrdinal,
+                    hasNonVital,
+                    nonVitalOrdinal,
+                    VanillaRedirectsCommonToHead(item),
+                    options,
+                    out int selectedOrdinal))
+            {
+                return false;
+            }
+
+            resolvedPart = (EBodyPart)selectedOrdinal;
+            return true;
+        }
+
+        if (VitalSurgeryPolicy.TryMapVitalBodyPart((int)requestedPart, out VitalBodyPart vitalPart))
+        {
+            if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options) ||
+                !healthView.IsBodyPartDestroyed(requestedPart))
+            {
+                return false;
+            }
+
+            resolvedPart = requestedPart;
+            return true;
+        }
+
+        if (VanillaRedirectsCommonToHead(item) &&
+            controller.CanApplyToBodyPart(healthEffects, medKit, requestedPart))
+        {
+            resolvedPart = requestedPart;
+            return true;
+        }
+
+        return false;
+    }
+
     public bool TryResolveVitalSurgeryTarget(
         ActiveHealthController controller,
         Item? item,
@@ -495,30 +573,7 @@ internal sealed class HealthReflection
     {
         resolvedPart = default;
 
-        if (item == null ||
-            !((IHealthController)controller).IsAlive ||
-            IsAiController(controller) ||
-            !controller.ReadyToApplyItem(item).Succeed)
-        {
-            return false;
-        }
-
-        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
-        if (healthEffects == null || !TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
-        {
-            return false;
-        }
-
-        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
-        bool hasMedKit = medKit != null;
-        float resource = medKit != null ? medKit.HpResource : 0f;
-        float specCost = GetSpecCost(spec);
-        if (!VitalSurgeryPolicy.CanAffordDestroyedPart(
-                hasDestroyedPartSpec: true,
-                hasMedKit: hasMedKit,
-                initialKitResource: resource,
-                remainingResource: resource,
-                specCost: specCost))
+        if (!TryValidateSurgicalItem(controller, item, out _, out MedKitComponent? medKit))
         {
             return false;
         }
@@ -526,17 +581,7 @@ internal sealed class HealthReflection
         IHealthController healthView = controller;
         if (requestedPart == EBodyPart.Common)
         {
-            int[]? priorityOrdinals = null;
-            EBodyPart[]? rawPriority = medKit?.BodyPartPriority;
-            if (rawPriority != null && rawPriority.Length > 0)
-            {
-                priorityOrdinals = new int[rawPriority.Length];
-                for (int i = 0; i < rawPriority.Length; i++)
-                {
-                    priorityOrdinals[i] = (int)rawPriority[i];
-                }
-            }
-
+            int[]? priorityOrdinals = ExtractPriorityOrdinals(medKit);
             bool headDestroyed = healthView.IsBodyPartDestroyed(EBodyPart.Head);
             bool chestDestroyed = healthView.IsBodyPartDestroyed(EBodyPart.Chest);
             if (!VitalSurgeryPolicy.TrySelectVitalTarget(
@@ -572,38 +617,122 @@ internal sealed class HealthReflection
         return true;
     }
 
+    public EBodyPart[] GetTreatableNonVitalLimbs(ActiveHealthController controller, Item? item)
+    {
+        if (!TryValidateSurgicalItem(
+                controller,
+                item,
+                out HealthEffectsComponent? healthEffects,
+                out MedKitComponent? medKit) ||
+            healthEffects == null)
+        {
+            return Array.Empty<EBodyPart>();
+        }
+
+        int[] ordinals = CollectTreatableNonVitalOrdinals(controller, healthEffects, medKit);
+        if (ordinals.Length == 0)
+        {
+            return Array.Empty<EBodyPart>();
+        }
+
+        EBodyPart[] parts = new EBodyPart[ordinals.Length];
+        for (int i = 0; i < ordinals.Length; i++)
+        {
+            parts[i] = (EBodyPart)ordinals[i];
+        }
+
+        return parts;
+    }
+
     private static readonly EBodyPart[] NonVitalBodyParts =
     {
         EBodyPart.Stomach,
-        EBodyPart.LeftArm,
-        EBodyPart.RightArm,
+        EBodyPart.RightLeg,
         EBodyPart.LeftLeg,
-        EBodyPart.RightLeg
+        EBodyPart.RightArm,
+        EBodyPart.LeftArm
     };
 
-    public bool HasTreatableNonVitalLimb(ActiveHealthController controller, Item? item)
+    private bool TryValidateSurgicalItem(
+        ActiveHealthController controller,
+        Item? item,
+        out HealthEffectsComponent? healthEffects,
+        out MedKitComponent? medKit)
     {
-        if (item == null)
+        healthEffects = null;
+        medKit = null;
+
+        if (item == null ||
+            !((IHealthController)controller).IsAlive ||
+            IsAiController(controller) ||
+            !controller.ReadyToApplyItem(item).Succeed)
         {
             return false;
         }
 
-        HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
-        if (healthEffects == null)
+        healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+        if (healthEffects == null || !TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
         {
             return false;
         }
 
-        MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+        medKit = item.GetItemComponent<MedKitComponent>();
+        bool hasMedKit = medKit != null;
+        float resource = medKit != null ? medKit.HpResource : 0f;
+        return VitalSurgeryPolicy.CanAffordDestroyedPart(
+            hasDestroyedPartSpec: true,
+            hasMedKit: hasMedKit,
+            initialKitResource: resource,
+            remainingResource: resource,
+            specCost: GetSpecCost(spec));
+    }
+
+    private static int[]? ExtractPriorityOrdinals(MedKitComponent? medKit)
+    {
+        EBodyPart[]? rawPriority = medKit?.BodyPartPriority;
+        if (rawPriority == null || rawPriority.Length == 0)
+        {
+            return null;
+        }
+
+        int[] priorityOrdinals = new int[rawPriority.Length];
+        for (int i = 0; i < rawPriority.Length; i++)
+        {
+            priorityOrdinals[i] = (int)rawPriority[i];
+        }
+
+        return priorityOrdinals;
+    }
+
+    private static int[] CollectTreatableNonVitalOrdinals(
+        ActiveHealthController controller,
+        HealthEffectsComponent healthEffects,
+        MedKitComponent? medKit)
+    {
+        int count = 0;
+        int[] buffer = new int[NonVitalBodyParts.Length];
         for (int i = 0; i < NonVitalBodyParts.Length; i++)
         {
-            if (controller.CanApplyToBodyPart(healthEffects, medKit, NonVitalBodyParts[i]))
+            EBodyPart part = NonVitalBodyParts[i];
+            if (controller.CanApplyToBodyPart(healthEffects, medKit, part))
             {
-                return true;
+                buffer[count++] = (int)part;
             }
         }
 
-        return false;
+        if (count == 0)
+        {
+            return Array.Empty<int>();
+        }
+
+        if (count == buffer.Length)
+        {
+            return buffer;
+        }
+
+        int[] trimmed = new int[count];
+        Array.Copy(buffer, trimmed, count);
+        return trimmed;
     }
 
     public bool CanApplyVanillaToBodyPart(ActiveHealthController controller, Item? item, EBodyPart bodyPart)

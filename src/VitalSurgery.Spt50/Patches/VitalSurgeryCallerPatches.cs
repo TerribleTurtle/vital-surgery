@@ -71,7 +71,8 @@ internal static class ItemContextInteractionsSwitcherIsInteractivePatch
 }
 
 /// <summary>
-/// Prioritizes enabled destroyed vital parts on right-click "Use" in raid when PrioritizeVitalsOverLimbs is enabled.
+/// Routes right-click "Use" in raid using the unified vital/limb surgical priority policy
+/// (including surgical stimulators when PrioritizeVitalsOverLimbs is disabled).
 /// </summary>
 [HarmonyPatch(typeof(ItemUiContext), nameof(ItemUiContext.UseItem), new[] { typeof(Item) })]
 internal static class ItemUiContextUseItemPatch
@@ -96,12 +97,6 @@ internal static class ItemUiContextUseItemPatch
             return true;
         }
 
-        VitalSurgeryOptions options = config.ToOptions();
-        if (!options.PrioritizeVitalsOverLimbs)
-        {
-            return true;
-        }
-
         try
         {
             ActiveHealthController? ahc = __instance._healthController?.TryCast<ActiveHealthController>();
@@ -110,15 +105,15 @@ internal static class ItemUiContextUseItemPatch
                 return true;
             }
 
-            if (!HealthContext.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Common, options, out EBodyPart vitalPart))
+            if (!HealthContext.TryResolveSurgicalTarget(ahc, meds, EBodyPart.Common, config.ToOptions(), out EBodyPart targetPart))
             {
                 return true;
             }
 
             SelfTestHelper.LogVerboseThrottled(
-                $"UseItem:{vitalPart}",
-                $"ItemUiContext.UseItem prioritized vital surgery target {vitalPart}.");
-            ahc.ApplyItem(meds, vitalPart, new Il2CppSystem.Nullable<float>());
+                $"UseItem:{targetPart}",
+                $"ItemUiContext.UseItem routed surgical item to target {targetPart}.");
+            ahc.ApplyItem(meds, targetPart, new Il2CppSystem.Nullable<float>());
             return false;
         }
         catch (Exception ex)
@@ -203,7 +198,8 @@ internal static class HealingLimbSelectorTryGetLimbsPatch
             return;
         }
 
-        if (meds.TryCast<Stimulator>() != null)
+        bool isStimulator = meds.TryCast<Stimulator>() != null;
+        if (isStimulator)
         {
             HealthEffectsComponent? healthEffects = meds.GetItemComponent<HealthEffectsComponent>();
             if (healthEffects == null ||
@@ -230,22 +226,70 @@ internal static class HealingLimbSelectorTryGetLimbsPatch
         {
             VitalSurgeryOptions options = config.ToOptions();
             bool addedAny = false;
+            Il2CppSystem.Collections.Generic.List<EBodyPart>? targetList = result;
 
-            foreach (EBodyPart vitalPart in new[] { EBodyPart.Head, EBodyPart.Chest })
+            EBodyPart[] orderedVitals = options.VitalOrder == VitalSurgeryOrder.HeadFirst
+                ? new[] { EBodyPart.Head, EBodyPart.Chest }
+                : new[] { EBodyPart.Chest, EBodyPart.Head };
+
+            void AppendVitals(bool prepend)
             {
-                if (!HealthContext.TryResolveVitalSurgeryTarget(ahc, meds, vitalPart, options, out _))
+                int insertAt = 0;
+                for (int i = 0; i < orderedVitals.Length; i++)
                 {
-                    continue;
-                }
+                    EBodyPart vitalPart = orderedVitals[i];
+                    if (!HealthContext.TryResolveVitalSurgeryTarget(ahc, meds, vitalPart, options, out _))
+                    {
+                        continue;
+                    }
 
-                result ??= new Il2CppSystem.Collections.Generic.List<EBodyPart>();
-                if (!result.Contains(vitalPart))
-                {
-                    result.Add(vitalPart);
-                    addedAny = true;
+                    targetList ??= new Il2CppSystem.Collections.Generic.List<EBodyPart>();
+                    if (!targetList.Contains(vitalPart))
+                    {
+                        if (prepend)
+                        {
+                            targetList.Insert(insertAt++, vitalPart);
+                        }
+                        else
+                        {
+                            targetList.Add(vitalPart);
+                        }
+
+                        addedAny = true;
+                    }
                 }
             }
 
+            void AppendStimLimbs()
+            {
+                EBodyPart[] limbs = HealthContext.GetTreatableNonVitalLimbs(ahc, meds);
+                for (int i = 0; i < limbs.Length; i++)
+                {
+                    EBodyPart limbPart = limbs[i];
+                    targetList ??= new Il2CppSystem.Collections.Generic.List<EBodyPart>();
+                    if (!targetList.Contains(limbPart))
+                    {
+                        targetList.Add(limbPart);
+                        addedAny = true;
+                    }
+                }
+            }
+
+            if (isStimulator && !options.PrioritizeVitalsOverLimbs)
+            {
+                AppendStimLimbs();
+                AppendVitals(prepend: false);
+            }
+            else
+            {
+                AppendVitals(prepend: options.PrioritizeVitalsOverLimbs);
+                if (isStimulator)
+                {
+                    AppendStimLimbs();
+                }
+            }
+
+            result = targetList;
             if (addedAny && result != null && result.Count > 0)
             {
                 __result = true;
@@ -303,15 +347,7 @@ internal static class PlayerSetQuickSlotItemPatch
             }
 
             VitalSurgeryOptions options = config.ToOptions();
-            if (!HealthContext.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Common, options, out EBodyPart vitalPart))
-            {
-                return true;
-            }
-
-            if (!VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
-                    HealthContext.HasTreatableNonVitalLimb(ahc, meds),
-                    HealthContext.VanillaRedirectsCommonToHead(meds),
-                    options))
+            if (!HealthContext.TryResolveSurgicalTarget(ahc, meds, EBodyPart.Common, options, out EBodyPart targetPart))
             {
                 return true;
             }
@@ -328,15 +364,15 @@ internal static class PlayerSetQuickSlotItemPatch
                 return false;
             }
 
-            if (!ahc.ApplyItem(meds, vitalPart, new Il2CppSystem.Nullable<float>()))
+            if (!ahc.ApplyItem(meds, targetPart, new Il2CppSystem.Nullable<float>()))
             {
                 return true;
             }
 
             applied = true;
             SelfTestHelper.LogVerboseThrottled(
-                $"QuickSlot:{vitalPart}",
-                $"Player.SetQuickSlotItem routed surgical item to vital part {vitalPart}.");
+                $"QuickSlot:{targetPart}",
+                $"Player.SetQuickSlotItem routed surgical item to part {targetPart}.");
             return false;
         }
         catch (Exception ex)
@@ -392,13 +428,9 @@ internal static class PlayerHealthControllerApplyItemPatch
                 EBodyPart part = bodyParts[i];
                 if (part == EBodyPart.Common)
                 {
-                    if (HealthContext.TryResolveVitalSurgeryTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart vitalTarget) &&
-                        VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
-                            HealthContext.HasTreatableNonVitalLimb(__instance, meds),
-                            HealthContext.VanillaRedirectsCommonToHead(meds),
-                            options))
+                    if (HealthContext.TryResolveSurgicalTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart surgicalTarget))
                     {
-                        resolvedParts.Add(vitalTarget);
+                        resolvedParts.Add(surgicalTarget);
                         needsVitalOverride = true;
                         continue;
                     }
@@ -502,16 +534,7 @@ internal static class ActiveHealthControllerDoMedEffectPatch
         try
         {
             VitalSurgeryOptions options = config.ToOptions();
-            if (!HealthContext.TryResolveVitalSurgeryTarget(__instance, meds, bodyPart, options, out EBodyPart targetPart))
-            {
-                return true;
-            }
-
-            if (bodyPart == EBodyPart.Common &&
-                !VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
-                    HealthContext.HasTreatableNonVitalLimb(__instance, meds),
-                    HealthContext.VanillaRedirectsCommonToHead(meds),
-                    options))
+            if (!HealthContext.TryResolveSurgicalTarget(__instance, meds, bodyPart, options, out EBodyPart targetPart))
             {
                 return true;
             }
@@ -524,7 +547,7 @@ internal static class ActiveHealthControllerDoMedEffectPatch
 
             __result = started;
             SelfTestHelper.LogVerbose(
-                $"DoMedEffect started vital surgery MedEffect on {targetPart} (requested={bodyPart}).");
+                $"DoMedEffect started surgical MedEffect on {targetPart} (requested={bodyPart}).");
             return false;
         }
         catch (Exception ex)

@@ -78,12 +78,6 @@ internal static class VitalSurgeryCallerPatches
             return true;
         }
 
-        VitalSurgeryOptions options = config.ToOptions();
-        if (!options.PrioritizeVitalsOverLimbs)
-        {
-            return true;
-        }
-
         try
         {
             if (reflection.UiContextHealthControllerField.GetValue(__instance) is not ActiveHealthController ahc)
@@ -91,15 +85,15 @@ internal static class VitalSurgeryCallerPatches
                 return true;
             }
 
-            if (!reflection.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Common, options, out EBodyPart vitalPart))
+            if (!reflection.TryResolveSurgicalTarget(ahc, meds, EBodyPart.Common, config.ToOptions(), out EBodyPart targetPart))
             {
                 return true;
             }
 
             SelfTestHelper.LogVerboseThrottled(
-                $"UseItem:{vitalPart}",
-                $"ItemUiContext.UseItem prioritized vital surgery target {vitalPart}.");
-            ahc.ApplyItem(meds, vitalPart);
+                $"UseItem:{targetPart}",
+                $"ItemUiContext.UseItem routed surgical item to target {targetPart}.");
+            ahc.ApplyItem(meds, targetPart);
             return false;
         }
         catch (Exception ex)
@@ -169,7 +163,8 @@ internal static class VitalSurgeryCallerPatches
             return;
         }
 
-        if (meds is Stimulator)
+        bool isStimulator = meds is Stimulator;
+        if (isStimulator)
         {
             HealthEffectsComponent? healthEffects = meds.GetItemComponent<HealthEffectsComponent>();
             if (healthEffects == null || !reflection.TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
@@ -182,22 +177,70 @@ internal static class VitalSurgeryCallerPatches
         {
             VitalSurgeryOptions options = config.ToOptions();
             bool addedAny = false;
+            List<EBodyPart>? targetList = result;
 
-            foreach (EBodyPart vitalPart in new[] { EBodyPart.Head, EBodyPart.Chest })
+            EBodyPart[] orderedVitals = options.VitalOrder == VitalSurgeryOrder.HeadFirst
+                ? new[] { EBodyPart.Head, EBodyPart.Chest }
+                : new[] { EBodyPart.Chest, EBodyPart.Head };
+
+            void AppendVitals(bool prepend)
             {
-                if (!reflection.TryResolveVitalSurgeryTarget(ahc, meds, vitalPart, options, out _))
+                int insertAt = 0;
+                for (int i = 0; i < orderedVitals.Length; i++)
                 {
-                    continue;
-                }
+                    EBodyPart vitalPart = orderedVitals[i];
+                    if (!reflection.TryResolveVitalSurgeryTarget(ahc, meds, vitalPart, options, out _))
+                    {
+                        continue;
+                    }
 
-                result ??= new List<EBodyPart>();
-                if (!result.Contains(vitalPart))
-                {
-                    result.Add(vitalPart);
-                    addedAny = true;
+                    targetList ??= new List<EBodyPart>();
+                    if (!targetList.Contains(vitalPart))
+                    {
+                        if (prepend)
+                        {
+                            targetList.Insert(insertAt++, vitalPart);
+                        }
+                        else
+                        {
+                            targetList.Add(vitalPart);
+                        }
+
+                        addedAny = true;
+                    }
                 }
             }
 
+            void AppendStimLimbs()
+            {
+                EBodyPart[] limbs = reflection.GetTreatableNonVitalLimbs(ahc, meds);
+                for (int i = 0; i < limbs.Length; i++)
+                {
+                    EBodyPart limbPart = limbs[i];
+                    targetList ??= new List<EBodyPart>();
+                    if (!targetList.Contains(limbPart))
+                    {
+                        targetList.Add(limbPart);
+                        addedAny = true;
+                    }
+                }
+            }
+
+            if (isStimulator && !options.PrioritizeVitalsOverLimbs)
+            {
+                AppendStimLimbs();
+                AppendVitals(prepend: false);
+            }
+            else
+            {
+                AppendVitals(prepend: options.PrioritizeVitalsOverLimbs);
+                if (isStimulator)
+                {
+                    AppendStimLimbs();
+                }
+            }
+
+            result = targetList;
             if (addedAny && result != null && result.Count > 0)
             {
                 __result = true;
@@ -238,15 +281,7 @@ internal static class VitalSurgeryCallerPatches
             }
 
             VitalSurgeryOptions options = config.ToOptions();
-            if (!reflection.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Common, options, out EBodyPart vitalPart))
-            {
-                return true;
-            }
-
-            if (!VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
-                    reflection.HasTreatableNonVitalLimb(ahc, meds),
-                    reflection.VanillaRedirectsCommonToHead(meds),
-                    options))
+            if (!reflection.TryResolveSurgicalTarget(ahc, meds, EBodyPart.Common, options, out EBodyPart targetPart))
             {
                 return true;
             }
@@ -259,15 +294,15 @@ internal static class VitalSurgeryCallerPatches
                 return false;
             }
 
-            if (!ahc.ApplyItem(meds, vitalPart))
+            if (!ahc.ApplyItem(meds, targetPart))
             {
                 return true;
             }
 
             applied = true;
             SelfTestHelper.LogVerboseThrottled(
-                $"QuickSlot:{vitalPart}",
-                $"Player.SetQuickSlotItem routed surgical item to vital part {vitalPart}.");
+                $"QuickSlot:{targetPart}",
+                $"Player.SetQuickSlotItem routed surgical item to part {targetPart}.");
             callback?.Invoke(default);
             return false;
         }
@@ -308,13 +343,9 @@ internal static class VitalSurgeryCallerPatches
                 EBodyPart part = bodyParts[i];
                 if (part == EBodyPart.Common)
                 {
-                    if (reflection.TryResolveVitalSurgeryTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart vitalTarget) &&
-                        VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
-                            reflection.HasTreatableNonVitalLimb(__instance, meds),
-                            reflection.VanillaRedirectsCommonToHead(meds),
-                            options))
+                    if (reflection.TryResolveSurgicalTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart surgicalTarget))
                     {
-                        resolvedParts.Add(vitalTarget);
+                        resolvedParts.Add(surgicalTarget);
                         needsVitalOverride = true;
                         continue;
                     }
@@ -391,16 +422,7 @@ internal static class VitalSurgeryCallerPatches
         try
         {
             VitalSurgeryOptions options = config.ToOptions();
-            if (!reflection.TryResolveVitalSurgeryTarget(__instance, meds, bodyPart, options, out EBodyPart targetPart))
-            {
-                return true;
-            }
-
-            if (bodyPart == EBodyPart.Common &&
-                !VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
-                    reflection.HasTreatableNonVitalLimb(__instance, meds),
-                    reflection.VanillaRedirectsCommonToHead(meds),
-                    options))
+            if (!reflection.TryResolveSurgicalTarget(__instance, meds, bodyPart, options, out EBodyPart targetPart))
             {
                 return true;
             }
@@ -413,7 +435,7 @@ internal static class VitalSurgeryCallerPatches
 
             __result = started;
             SelfTestHelper.LogVerbose(
-                $"DoMedEffect started vital surgery MedEffect on {targetPart} (requested={bodyPart}).");
+                $"DoMedEffect started surgical MedEffect on {targetPart} (requested={bodyPart}).");
             return false;
         }
         catch (Exception ex)

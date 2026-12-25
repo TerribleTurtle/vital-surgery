@@ -19,7 +19,7 @@ When bleeding blacks out your Head or Thorax, you can stitch it back up with a C
 - Supports surgical stimulators (items inheriting from `Stimulator` with a `DestroyedPart` effect, optional `StimulatorBuffs`, empty `BodyPartPriority`, and single-use `MaxHpResource` `0`/`1` or multi-use `2+` charges) without affecting normal stims like Propital, SJ6, or SJ12.
 - Restores the part at `1` HP so normal medkits (IFAK, Salewa, Grizzly) and healing work again right away.
 - Applies normal Surgery-skill max-HP loss by default (never dropping below `1` max HP), or turn that off in F12 to keep your old max HP.
-- On hotbar tap or right-click Use, fixes a blacked Head then Thorax before limbs by default. It does not overwrite custom priority orders from other mods that already include Head or Thorax.
+- On hotbar tap or right-click Use, fixes a blacked Thorax then Head (configurable to Head then Thorax) before limbs by default, or limbs first when `Prioritize Vitals Over Limbs` is off—consistently across CMS, Surv12, and surgical stimulators. It does not overwrite custom priority orders from other mods that already include Head and Thorax.
 - Uses Prefix and Postfix hooks only (no Harmony transpilers), so it plays nicely with other medical mods.
 
 ## F12 settings
@@ -28,10 +28,11 @@ Press `F12` in game to open the BepInEx Configuration Manager:
 
 | Setting | Default | What it does |
 | :--- | :---: | :--- |
-| `Allow Head Surgery` | `true` | Lets CMS and Surv12 kits repair a blacked-out Head. |
-| `Allow Thorax Surgery` | `true` | Lets CMS and Surv12 kits repair a blacked-out Thorax. |
+| `Allow Head Surgery` | `true` | Lets surgical kits and surgical stimulators repair a blacked-out Head. |
+| `Allow Thorax Surgery` | `true` | Lets surgical kits and surgical stimulators repair a blacked-out Thorax. |
 | `Apply Max HP Penalty` | `true` | Applies normal surgical max-HP loss adjusted by Surgery skill. Turn off to keep pre-surgery max HP (still restores at `1` current HP). |
-| `Prioritize Vitals Over Limbs` | `true` | Repairs blacked Head then Thorax before limbs on quick-use or right-click Use. Turn off to use vanilla or modded kit order. |
+| `Prioritize Vitals Over Limbs` | `true` | Repairs blacked Thorax/Head before Stomach, legs, and arms on quick-use or right-click Use across CMS, Surv12, and surgical stimulators. Turn off to repair blacked limbs first on all surgical items. |
+| `Vital Surgery Order` | `ThoraxFirst` | Chooses whether a blacked Thorax (`ThoraxFirst`) or Head (`HeadFirst`) is repaired first when both are destroyed and enabled. |
 
 Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagnostic Logging` and in-raid bleed-black test buttons for your PMC and the nearest alive AI bot). They do nothing unless you click or enable them.
 

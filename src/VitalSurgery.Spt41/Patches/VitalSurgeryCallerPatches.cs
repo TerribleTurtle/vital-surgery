@@ -157,7 +157,7 @@ internal static class VitalSurgeryCallerPatches
         ref List<EBodyPart>? result,
         ref bool __result)
     {
-        if (item is not Meds meds || meds is Drugs || meds is Stimulator || healthController is not ActiveHealthController ahc)
+        if (item is not Meds meds || meds is Drugs || healthController is not ActiveHealthController ahc)
         {
             return;
         }
@@ -167,6 +167,15 @@ internal static class VitalSurgeryCallerPatches
         if (config == null || reflection == null)
         {
             return;
+        }
+
+        if (meds is Stimulator)
+        {
+            HealthEffectsComponent? healthEffects = meds.GetItemComponent<HealthEffectsComponent>();
+            if (healthEffects == null || !reflection.TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
+            {
+                return;
+            }
         }
 
         try
@@ -217,6 +226,8 @@ internal static class VitalSurgeryCallerPatches
             return true;
         }
 
+        bool applied = false;
+
         try
         {
             InventoryController? invController = __instance.InventoryController;
@@ -232,7 +243,10 @@ internal static class VitalSurgeryCallerPatches
                 return true;
             }
 
-            if (!options.PrioritizeVitalsOverLimbs && ahc.CanApplyItem(meds, EBodyPart.Common))
+            if (!VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
+                    reflection.HasTreatableNonVitalLimb(ahc, meds),
+                    reflection.VanillaRedirectsCommonToHead(meds),
+                    options))
             {
                 return true;
             }
@@ -245,17 +259,22 @@ internal static class VitalSurgeryCallerPatches
                 return false;
             }
 
+            if (!ahc.ApplyItem(meds, vitalPart))
+            {
+                return true;
+            }
+
+            applied = true;
             SelfTestHelper.LogVerboseThrottled(
                 $"QuickSlot:{vitalPart}",
-                $"Player.SetQuickSlotItem routed surgical kit to vital part {vitalPart}.");
-            ahc.ApplyItem(meds, vitalPart);
+                $"Player.SetQuickSlotItem routed surgical item to vital part {vitalPart}.");
             callback?.Invoke(default);
             return false;
         }
         catch (Exception ex)
         {
-            VitalSurgeryPlugin.Log?.LogError($"SetQuickSlotItemPrefix failed: {ex}");
-            return true;
+            VitalSurgeryPlugin.Log?.LogError($"SetQuickSlotItemPrefix failed (applied={applied}): {ex}");
+            return !applied;
         }
     }
 
@@ -287,20 +306,31 @@ internal static class VitalSurgeryCallerPatches
             for (int i = 0; i < bodyParts.Length; i++)
             {
                 EBodyPart part = bodyParts[i];
-                if (__instance.CanApplyItem(item, part))
+                if (part == EBodyPart.Common)
                 {
-                    if (part == EBodyPart.Common &&
-                        options.PrioritizeVitalsOverLimbs &&
-                        reflection.TryResolveVitalSurgeryTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart prioritizedVital))
+                    if (reflection.TryResolveVitalSurgeryTarget(__instance, meds, EBodyPart.Common, options, out EBodyPart vitalTarget) &&
+                        VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
+                            reflection.HasTreatableNonVitalLimb(__instance, meds),
+                            reflection.VanillaRedirectsCommonToHead(meds),
+                            options))
                     {
-                        resolvedParts.Add(prioritizedVital);
+                        resolvedParts.Add(vitalTarget);
                         needsVitalOverride = true;
-                    }
-                    else
-                    {
-                        resolvedParts.Add(part);
+                        continue;
                     }
 
+                    if (__instance.CanApplyItem(item, part))
+                    {
+                        resolvedParts.Add(part);
+                        continue;
+                    }
+
+                    return true;
+                }
+
+                if (__instance.CanApplyItem(item, part))
+                {
+                    resolvedParts.Add(part);
                     continue;
                 }
 
@@ -339,39 +369,141 @@ internal static class VitalSurgeryCallerPatches
         }
     }
 
-    public static void DoMedEffectPostfix(
+    public static bool DoMedEffectPrefix(
         ActiveHealthController? __instance,
         Item? item,
         EBodyPart bodyPart,
         float? amount,
         ref IHealthEffect? __result)
     {
-        if (__result != null || __instance == null || item is not Meds meds)
+        if (__instance == null || item is not Meds meds)
         {
-            return;
+            return true;
         }
 
         VitalSurgeryConfig? config = VitalSurgeryPlugin.PluginConfig;
         HealthReflection? reflection = VitalSurgeryPlugin.Reflection;
         if (config == null || reflection == null)
         {
+            return true;
+        }
+
+        try
+        {
+            VitalSurgeryOptions options = config.ToOptions();
+            if (!reflection.TryResolveVitalSurgeryTarget(__instance, meds, bodyPart, options, out EBodyPart targetPart))
+            {
+                return true;
+            }
+
+            if (bodyPart == EBodyPart.Common &&
+                !VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
+                    reflection.HasTreatableNonVitalLimb(__instance, meds),
+                    reflection.VanillaRedirectsCommonToHead(meds),
+                    options))
+            {
+                return true;
+            }
+
+            IHealthEffect? started = reflection.StartVitalMedEffect(__instance, meds, targetPart);
+            if (started == null)
+            {
+                return true;
+            }
+
+            __result = started;
+            SelfTestHelper.LogVerbose(
+                $"DoMedEffect started vital surgery MedEffect on {targetPart} (requested={bodyPart}).");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            VitalSurgeryPlugin.Log?.LogError($"DoMedEffectPrefix failed: {ex}");
+            return true;
+        }
+    }
+
+    public static void MedsOperationHaveToContinuePostfix(
+        object? __instance,
+        ref bool __result)
+    {
+        if (!__result || __instance == null)
+        {
+            return;
+        }
+
+        HealthReflection? reflection = VitalSurgeryPlugin.Reflection;
+        if (reflection == null)
+        {
             return;
         }
 
         try
         {
-            if (!reflection.TryResolveVitalSurgeryTarget(__instance, meds, bodyPart, config.ToOptions(), out EBodyPart targetPart))
+            object? controller = reflection.MedsOperationControllerField.GetValue(__instance);
+            if (controller == null)
             {
                 return;
             }
 
-            __result = reflection.StartVitalMedEffect(__instance, meds, targetPart);
-            SelfTestHelper.LogVerbose(
-                $"DoMedEffect started vital surgery MedEffect on {targetPart} (success={__result != null}).");
+            if (reflection.HandsControllerItemProperty.GetValue(controller) is not Item item)
+            {
+                return;
+            }
+
+            ActiveHealthController? ahc = reflection.HandsControllerPlayerField.GetValue(controller) is Player player
+                ? player.HealthController as ActiveHealthController
+                : null;
+            if (ahc != null && reflection.IsAiController(ahc))
+            {
+                return;
+            }
+
+            HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
+            if (healthEffects == null || !reflection.TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
+            {
+                return;
+            }
+
+            bool isStimulator = item is Stimulator;
+            MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
+            bool healsBodyPartHp = medKit != null && medKit.HpResourceRate > 0f;
+
+            bool hasNextBodyPart = false;
+            int nextPartOrdinal = -1;
+            bool nextPartDestroyed = false;
+            bool nextPartCanApplyVanilla = false;
+
+            if (!isStimulator &&
+                ahc != null &&
+                reflection.MedsOperationBodyPartQueueField.GetValue(__instance) is Queue<EBodyPart> queue &&
+                queue.Count > 0)
+            {
+                EBodyPart nextPart = queue.Peek();
+                hasNextBodyPart = true;
+                nextPartOrdinal = (int)nextPart;
+                nextPartDestroyed = ((IHealthController)ahc).IsBodyPartDestroyed(nextPart);
+                nextPartCanApplyVanilla = reflection.CanApplyVanillaToBodyPart(ahc, item, nextPart);
+            }
+
+            if (VitalSurgeryPolicy.ShouldStopSurgicalContinuation(
+                    hasDestroyedPartSpec: true,
+                    isStimulator: isStimulator,
+                    healsBodyPartHp: healsBodyPartHp,
+                    hasNextBodyPart: hasNextBodyPart,
+                    nextBodyPartEnumValue: nextPartOrdinal,
+                    nextBodyPartIsDestroyed: nextPartDestroyed,
+                    nextBodyPartCanApplyVanilla: nextPartCanApplyVanilla))
+            {
+                __result = false;
+                SelfTestHelper.LogVerboseThrottled(
+                    $"HaveToContinue:Stop:{item.TemplateId}",
+                    $"MedsInHandsOperation.HaveToContinue stopped repeat loop for surgical item {item.TemplateId}.");
+            }
         }
         catch (Exception ex)
         {
-            VitalSurgeryPlugin.Log?.LogError($"DoMedEffectPostfix failed: {ex}");
+            VitalSurgeryPlugin.Log?.LogError($"MedsOperationHaveToContinuePostfix failed: {ex}");
         }
     }
 }

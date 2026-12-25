@@ -1,21 +1,22 @@
 # Vital Surgery
 
-Lets CMS and Surv12 surgical kits fix a blacked-out Head or Thorax in SPT.
+Lets CMS, Surv12, and modded surgical stimulators (such as Vital Stim) fix a blacked-out Head or Thorax in SPT.
 
-Stomach, arms, legs, and AI bots work the same as vanilla. No server mod needed.
+Stomach, arms, legs, normal stims, out-of-raid stash healing, and AI bots work the same as vanilla. No server mod needed.
 
 ## Downloads by SPT version
 
 | Your SPT Version | Release | Notes |
 | :--- | :--- | :--- |
-| SPT `5.0.x` | [`v2.0.1`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.1) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
-| SPT `4.1.x` | [`v1.0.1`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.1) | BepInEx 5, raid-tested on SPT 4.1.7 |
+| SPT `5.0.x` | [`v2.0.2`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.2) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
+| SPT `4.1.x` | [`v1.0.2`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.2) | BepInEx 5, raid-tested on SPT 4.1.7 |
 
 ## What it does
 
-When bleeding blacks out your Head or Thorax, you can stitch it back up with a CMS or Surv12 kit instead of playing the rest of the raid one sneeze from death.
+When bleeding blacks out your Head or Thorax, you can stitch it back up with a CMS, Surv12, or modded surgical stimulator instead of playing the rest of the raid one sneeze from death.
 
-- Works everywhere you normally use a surgical kit: drag-and-drop on the Health tab, the hold-hotbar limb wheel, right-click Use, and tapping a hotbar key.
+- Works everywhere you normally use a surgical item: drag-and-drop on the Health tab, the hold-hotbar limb wheel, right-click Use, and tapping a hotbar key.
+- Supports surgical stimulators (items inheriting from `Stimulator` with a `DestroyedPart` effect, optional `StimulatorBuffs`, empty `BodyPartPriority`, and single-use `MaxHpResource` `0`/`1` or multi-use `2+` charges) without affecting normal stims like Propital, SJ6, or SJ12.
 - Restores the part at `1` HP so normal medkits (IFAK, Salewa, Grizzly) and healing work again right away.
 - Applies normal Surgery-skill max-HP loss by default (never dropping below `1` max HP), or turn that off in F12 to keep your old max HP.
 - On hotbar tap or right-click Use, fixes a blacked Head then Thorax before limbs by default. It does not overwrite custom priority orders from other mods that already include Head or Thorax.
@@ -38,7 +39,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 
 ### SPT 5.0.x (BepInXDX / IL2CPP)
 
-1. Download `VitalSurgery-2.0.1.zip` from [GitHub Releases (`v2.0.1`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.1).
+1. Download `VitalSurgery-2.0.2.zip` from [GitHub Releases (`v2.0.2`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.2).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt50.dll`
    - `VitalSurgery.Core.dll`
@@ -47,7 +48,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 
 ### SPT 4.1.x (BepInEx 5)
 
-1. Download `VitalSurgery-1.0.1.zip` from [GitHub Releases (`v1.0.1`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.1).
+1. Download `VitalSurgery-1.0.2.zip` from [GitHub Releases (`v1.0.2`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.2).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt41.dll`
    - `VitalSurgery.Core.dll`

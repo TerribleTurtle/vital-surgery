@@ -6,19 +6,20 @@ Verified directly against SPT 4.1.x Mono (`EscapeFromTarkov_Data/Managed/Assembl
 
 Both plugins avoid patching generic `BaseHealthController<T>` or `BaseHealthController<T>+BodyPartHealHelper` methods. On Mono (SPT 4.1.x), detouring a closed generic `BodyPartHealHelper` method corrupts Mono's shared-generic (`gshared`) ABI when `OfflineHealthController` runs out-of-raid stash checks on an injured PMC (causing an instant native crash with no managed log); on IL2CPP (SPT 5.0), `BodyPartHealHelper` shares one native body across all reference-type controllers (`SPTIL009`).
 
-Every hook target below is a concrete non-generic `[Patchable]` method with `0` `spt-il2cpp-doctor` warnings:
+Every hook target below is a concrete non-generic `[Patchable]` method with `10/10` patches resolved and `0` `spt-il2cpp-doctor` warnings (`0` `SPTIL009`):
 
 | Hook Target | SPT 4.1.x (Mono) | SPT 5.0 (IL2CPP) | Patch Kind |
 | :--- | :--- | :--- | :--- |
 | `ActiveHealthController.RestoreBodyPart` | `(EBodyPart, float)` | `[Patchable]`, `rva=0xFFFE60` | Prefix (`Priority.Low`) |
-| `ActiveHealthController.DoMedEffect` | `(Item, EBodyPart, float?)` | `[Patchable]`, `rva=0x1002CD0` | Postfix (only when `__result == null`) |
-| `PlayerHealthController.ApplyItem` | `(Item, OneAndList<EBodyPart>, float?)` | `[Patchable]`, `rva=0x103E6E0` | Prefix |
+| `ActiveHealthController.DoMedEffect` | `(Item, EBodyPart, float?)` | `[Patchable]`, `rva=0x1002CD0` | Prefix (intercepts enabled destroyed vitals before vanilla `Stimulator`/`StimulatorBuffs` redirect) |
+| `PlayerHealthController.ApplyItem` | `(Item, OneAndList<EBodyPart>, float?)` | `[Patchable]`, `rva=0x103E6E0` | Prefix (uses `CanApplyToBodyPart` for non-vital limb checks) |
+| `Player.MedsController.MedsInHandsOperation.HaveToContinue` | `() -> bool` | `[Patchable]`, `rva=0x7D3E50` | Postfix (stops multi-use surgical stim chain-injection loop) |
 | `ItemContextInteractionsSwitcher.IsInteractive` | `(EItemInfoButton)` | `[Patchable]`, `rva=0x15384E0` | Postfix (only when `Use` failed) |
 | `ItemUiContext.UseItem` | `(Item)` | `[Patchable]`, `rva=0x159F0E0` | Prefix (prioritizes vitals when enabled) |
 | `HealthBarButton.OnPointerEnter` | `(PointerEventData)` | `[Patchable]`, `rva=0x18D7990` | Postfix (highlights Head/Thorax on drag) |
-| `HealingLimbSelector.TryGetLimbsToHealByItem` | `(Item, IHealthController, out List<EBodyPart>)` | `[Patchable]`, `rva=0x14498F0` | Postfix (adds eligible Head/Thorax) |
-| `Player.SetQuickSlotItem` | `(EBoundItem, Callback<IHandsController>)` | `[Patchable]`, `rva=0x25DF7D0` | Prefix (hotbar tap support + priority) |
-| `MedKitComponent.get_BodyPartPriority` | `() -> EBodyPart[]` | `[Patchable]`, `rva=0x1071330` | Postfix (`Priority.High`, surgical kits only) |
+| `HealingLimbSelector.TryGetLimbsToHealByItem` | `(Item, IHealthController, out List<EBodyPart>)` | `[Patchable]`, `rva=0x14498F0` | Postfix (adds eligible Head/Thorax for surgical kits and surgical stims) |
+| `Player.SetQuickSlotItem` | `(EBoundItem, Callback<IHandsController>)` | `[Patchable]`, `rva=0x25DF7D0` | Prefix (hotbar tap support, priority, tear-gas check in 5.0, post-apply double-trigger guard) |
+| `MedKitComponent.get_BodyPartPriority` | `() -> EBodyPart[]` | `[Patchable]`, `rva=0x1071330` | Postfix (`Priority.High`, surgical kits with non-empty priority only) |
 
 ## 2. Restoration Math & Clamping
 
@@ -37,12 +38,14 @@ Every hook target below is a concrete non-generic `[Patchable]` method with `0` 
 - **Out-of-raid stash (`OfflineHealthController`):** Every in-raid hook checks `is ActiveHealthController` (or `TryCast<ActiveHealthController>() != null` in IL2CPP) before doing anything, so out-of-raid splints, medkits, and healing stay 100% on the vanilla path.
 - **Right-click Use:** `ItemContextInteractionsSwitcher.IsInteractive` enables `Use` in raid; `ItemUiContext.UseItem` routes directly to an eligible vital part when `Prioritize Vitals Over Limbs` is enabled, or lets vanilla pick limbs first and falls back through `PlayerHealthController.ApplyItem` when only vitals are blacked.
 - **Health-tab drag-and-drop (`HealthBarButton`):** `OnPointerEnter` triggers the green highlight on Head/Thorax; `OnDrop` calls `ApplyItem`, which equips the kit via `PlayerHealthController.ApplyItem`.
-- **Hold-hotbar limb selector (`HealingLimbSelector`):** `TryGetLimbsToHealByItem` appends eligible destroyed Head/Thorax to the wheel; selecting one calls `ApplyItem`.
-- **Hotbar tap (`Player.SetQuickSlotItem`):** Routes hotbar taps on surgical kits to eligible destroyed Head/Thorax while honoring `Prioritize Vitals Over Limbs`.
-- **Surgery execution (`ActiveHealthController.DoMedEffect` & `RestoreBodyPart`):** When vanilla `DoMedEffect` returns `null` for a blacked Head/Thorax, the postfix starts `MedEffect` using vanilla's start-delay and `SurgerySpeed` formula; `MedEffect.Residue()` then calls `RestoreBodyPart`.
+- **Hold-hotbar limb selector (`HealingLimbSelector`):** `TryGetLimbsToHealByItem` appends eligible destroyed Head/Thorax to the wheel for surgical kits and surgical stimulators (items with `DestroyedPart`), while leaving normal stims (`Propital`, `SJ6`, `SJ12`) untouched.
+- **Hotbar tap (`Player.SetQuickSlotItem`):** Routes hotbar taps on surgical kits and surgical stimulators to eligible destroyed Head/Thorax while honoring `Prioritize Vitals Over Limbs` via per-limb `CanApplyToBodyPart` (`HasTreatableNonVitalLimb`) and guarding against vanilla's `Common -> Head` redirect (`VanillaRedirectsCommonToHead`). In SPT 5.0, pure blocked/busy paths (`CheckAction`, `IsChangingWeapon`, buffer zone) return `true` so native `ApplyQuickUseItem` invokes `callback(null)` directly without managed `Result<IHandsController>` marshaling; side-effecting `TryTriggerTearGasCoughIfNeeded` returns `false` when triggered so vanilla never runs a second check on the same frame; and `bool applied` guards `ahc.ApplyItem(...)` against post-apply double triggers.
+- **Surgery execution (`ActiveHealthController.DoMedEffect`, `RestoreBodyPart`, & `MedsInHandsOperation.HaveToContinue`):** `DoMedEffect` runs as a Prefix so enabled destroyed Head/Thorax targets are intercepted before vanilla `TryGetBodyPartToApply` redirects `Stimulator`/`StimulatorBuffs` items to `Head`; `StartVitalMedEffect` mirrors vanilla's `DrugsStartDelay` / `MedKitStartDelay` / `MedicalStartDelay` / `StimulatorStartDelay` and `SurgerySpeed` formulas (reading the static `_settings` property on both tracks); `MedEffect.Residue()` calls `RestoreBodyPart` and applies `StimulatorBuffs`; and `HaveToContinue` Postfix returns `false` for surgical stimulators (and non-HP-healing surgical items whose queued vital part is already restored with no remaining vanilla effect to treat) so multi-use (`MaxHpResource >= 2`) stims cannot chain-inject until depleted.
 
 ## 4. Edge Cases & Mod Compatibility
 
-- **Symmetric AI-bot gating:** `IsAiController` is checked across `TryResolveVitalSurgeryTarget` and `RestoreBodyPart`, keeping AI bots (`ScavRegeneration` and `BotMedecine.SurgicalKit`) strictly on the vanilla path.
+- **Calling vs. patching `BaseHealthController<T>.CanApplyToBodyPart`:** Calling public `CanApplyToBodyPart(healthEffects, medKit, bodyPart[, multiplier])` across the five non-vital parts (`Stomach`, `LeftArm`, `RightArm`, `LeftLeg`, `RightLeg`) — plus `GetItemResourceUsageMultiplier(item)` in SPT 5.0 — does not detour any generic method (`0` `SPTIL009`), avoids false positives from non-destroyed Head/Thorax effects, and evaluates `BodyPartHealHelper.CanApply` without the `Stimulator`/`Drugs`/`StimulatorBuffs` unconditional `true` shortcut in `TryGetBodyPartToApply`.
+- **Surgical stimulator profiles (`Vital Stim` compatibility):** Supports `Stimulator` parent items with `DestroyedPart`, optional `StimulatorBuffs` (both populated and empty), empty `BodyPartPriority` (defaults to `Head` then `Thorax`), single-use `MaxHpResource = 0` (no `MedKitComponent`) or `1`, and multi-use `MaxHpResource >= 2`.
+- **Symmetric AI-bot gating:** `IsAiController` is checked across `TryResolveVitalSurgeryTarget`, `RestoreBodyPart`, and `MedsInHandsOperation.HaveToContinue`, keeping AI bots (`ScavRegeneration` and `BotMedecine.SurgicalKit`) strictly on the vanilla path.
 - **Post-commit error isolation:** If a downstream `BodyPartRestoredEvent` subscriber or network sync call throws after `IsDestroyed` and `Health` have already been updated, `RestoreBodyPartPatch` logs the error and preserves `__result = true` (`return false`) so `MedEffect.Residue()` still completes kit accounting cleanly.
 - **Third-party mods:** Item/stat mods, UI/HUD mods, and mods calling `ApplyItem` / `DoMedEffect` / `RestoreBodyPart` work seamlessly; third-party auto-heal mods that call `IHealthController.CanApplyItem(kit, Head)` directly will receive vanilla `false` (the deliberate trade-off for zero generic patches).

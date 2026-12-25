@@ -355,4 +355,121 @@ public sealed class VitalSurgeryPolicyTests
             out VitalBodyPart chosenHead));
         Assert.Equal(VitalBodyPart.Head, chosenHead);
     }
+
+    [Fact]
+    public void TrySelectVitalTarget_HandlesEmptyBodyPartPriorityLikeSurgicalStims()
+    {
+        int[] emptyPriority = Array.Empty<int>();
+
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            emptyPriority,
+            VitalSurgeryOptions.Default,
+            out VitalBodyPart both));
+        Assert.Equal(VitalBodyPart.Head, both);
+
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: false,
+            thoraxDestroyed: true,
+            emptyPriority,
+            VitalSurgeryOptions.Default,
+            out VitalBodyPart thoraxOnly));
+        Assert.Equal(VitalBodyPart.Thorax, thoraxOnly);
+
+        var headDisabled = new VitalSurgeryOptions(allowHeadSurgery: false, allowThoraxSurgery: true, applyMaxHpPenalty: true);
+        Assert.True(VitalSurgeryPolicy.TrySelectVitalTarget(
+            headDestroyed: true,
+            thoraxDestroyed: true,
+            emptyPriority,
+            headDisabled,
+            out VitalBodyPart fallbackThorax));
+        Assert.Equal(VitalBodyPart.Thorax, fallbackThorax);
+    }
+
+    [Theory]
+    [InlineData(true, 1f, 0f, 1f, true)]  // Surgical stim with MaxHpResource = 1 (MedKitComponent present, zero cost)
+    [InlineData(false, 0f, 0f, 1f, true)] // Single-use surgical stim with MaxHpResource = 0 (no MedKitComponent)
+    [InlineData(true, 2f, 1f, 1f, true)]  // Multi-use surgical stim with explicit cost
+    [InlineData(true, 1f, 1f, 1.5f, false)] // Multiplier pushes cost above 1 remaining use
+    public void CanAffordDestroyedPart_SupportsSingleAndMultiUseSurgicalStims(
+        bool hasMedKit,
+        float resource,
+        float specCost,
+        float multiplier,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            VitalSurgeryPolicy.CanAffordDestroyedPart(
+                hasDestroyedPartSpec: true,
+                hasMedKit: hasMedKit,
+                initialKitResource: resource,
+                remainingResource: resource,
+                specCost: specCost,
+                resourceUsageMultiplier: multiplier));
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]   // Prioritize vitals ON + damaged limb -> vitals first
+    [InlineData(true, false, false, true)]  // Prioritize vitals ON + no damaged limb -> vitals
+    [InlineData(false, true, false, false)] // Prioritize vitals OFF + damaged limb (CMS/Surv12 or 4.1 buffless stim) -> let vanilla fix limb first
+    [InlineData(false, false, false, true)] // Prioritize vitals OFF + no damaged limb -> fall back to vitals
+    [InlineData(false, true, true, true)]   // Prioritize vitals OFF + vanilla redirects Common to Head (Stimulator/StimulatorBuffs) -> route to vital instead of wasting charge on healthy Head
+    [InlineData(false, false, true, true)]  // Prioritize vitals OFF + no damaged limb + vanilla redirects Common to Head -> route to vital
+    public void ShouldUseVitalTargetOnCommon_BalancesPriorityLimbFallbackAndHeadRedirect(
+        bool prioritizeVitalsOverLimbs,
+        bool hasTreatableNonVitalLimb,
+        bool vanillaRedirectsCommonToHead,
+        bool expected)
+    {
+        var options = new VitalSurgeryOptions(
+            allowHeadSurgery: true,
+            allowThoraxSurgery: true,
+            applyMaxHpPenalty: true,
+            prioritizeVitalsOverLimbs: prioritizeVitalsOverLimbs);
+
+        Assert.Equal(
+            expected,
+            VitalSurgeryPolicy.ShouldUseVitalTargetOnCommon(
+                hasTreatableNonVitalLimb,
+                vanillaRedirectsCommonToHead,
+                options));
+    }
+
+    [Theory]
+    [InlineData(false, true, false, true, 0, false, false, false)]  // Normal stim (no DestroyedPart) -> never interfere
+    [InlineData(false, false, true, true, 0, false, false, false)]  // Normal medkit -> never interfere
+    [InlineData(true, true, false, true, 0, false, false, true)]    // Multi-use surgical stim on restored Head -> stop loop
+    [InlineData(true, true, false, true, 1, false, false, true)]    // Multi-use surgical stim on restored Thorax -> stop loop
+    [InlineData(true, true, false, true, 5, false, false, true)]    // Multi-use surgical stim on limb -> stop loop (stims never chain-inject)
+    [InlineData(true, true, false, false, -1, false, false, true)]  // Multi-use surgical stim even without queue peek -> stop loop
+    [InlineData(true, false, false, true, 0, false, false, true)]   // Non-HP-healing surgical item (e.g. StimulatorBuffs/Drugs) with restored Head and no vanilla effect -> stop
+    [InlineData(true, false, false, true, 1, false, false, true)]   // Non-HP-healing surgical item with restored Thorax and no vanilla effect -> stop
+    [InlineData(true, false, false, true, 0, false, true, false)]   // Non-stim surgical item with active bleed/fracture remaining on Head -> allow continuation
+    [InlineData(true, false, false, true, 1, true, false, false)]   // Batch surgery: queued Thorax still destroyed -> allow continuation
+    [InlineData(true, false, false, true, 5, false, false, false)]  // Non-vital limb queued on non-stim surgical kit -> leave vanilla
+    [InlineData(true, false, false, false, -1, false, false, false)] // Empty queue -> leave vanilla
+    [InlineData(true, false, true, true, 1, false, false, false)]   // Hybrid HP-healing surgical kit -> allow continuing HP heal on restored Thorax
+    public void ShouldStopSurgicalContinuation_StopsSurgicalStimLoopsWithoutBreakingMedKitsOrBatchSurgery(
+        bool hasDestroyedPartSpec,
+        bool isStimulator,
+        bool healsBodyPartHp,
+        bool hasNextBodyPart,
+        int nextBodyPartEnumValue,
+        bool nextBodyPartIsDestroyed,
+        bool nextBodyPartCanApplyVanilla,
+        bool expectedStop)
+    {
+        Assert.Equal(
+            expectedStop,
+            VitalSurgeryPolicy.ShouldStopSurgicalContinuation(
+                hasDestroyedPartSpec,
+                isStimulator,
+                healsBodyPartHp,
+                hasNextBodyPart,
+                nextBodyPartEnumValue,
+                nextBodyPartIsDestroyed,
+                nextBodyPartCanApplyVanilla));
+    }
 }

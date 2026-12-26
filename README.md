@@ -68,8 +68,10 @@ To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
 ## Building from source
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).
-2. Set `SPT4_DIR` and `SPT5_DIR` (see `.env.example`) or add untracked `*.csproj.user` files with `<Spt4Dir>` / `<Spt5Dir>` (if you only have SPT 5.0 installed, build `src/VitalSurgery.Spt50/VitalSurgery.Spt50.csproj` directly).
-3. Build, test, and package:
+2. Set `SPT4_DIR` and `SPT5_DIR` (see `.env.example`) or add untracked `*.csproj.user` files with `<Spt4Dir>` / `<Spt5Dir>`.
+   - If you only have one SPT version installed, build `src/VitalSurgery.Spt50/VitalSurgery.Spt50.csproj` or `src/VitalSurgery.Spt41/VitalSurgery.Spt41.csproj` directly, or package that track alone with `release.ps1 -Target Spt50|Spt41 -PackageOnly`.
+   - To run the pure policy unit tests without any SPT installation (the same check CI runs), run `dotnet test tests/VitalSurgery.Core.Tests/VitalSurgery.Core.Tests.csproj -c Release`.
+3. Full solution build, test, and packaging:
 
 ```powershell
 dotnet build VitalSurgery.sln -c Release

@@ -3,6 +3,7 @@ using EFT;
 using EFT.HealthSystem;
 using HarmonyLib;
 using VitalSurgery.Core;
+using VitalSurgery.Shared;
 using ActiveBodyPartState = EFT.HealthSystem.BaseHealthController<EFT.HealthSystem.ActiveHealthController.Effect>.BodyPartState;
 
 namespace VitalSurgery.Spt50.Patches;
@@ -39,9 +40,9 @@ internal static class RestoreBodyPartPatch
         VitalSurgeryOptions options = config.ToOptions();
         if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options))
         {
-            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            if (DiagnosticLog.IsVerboseEnabled())
             {
-                SelfTestHelper.LogVerbose($"RestoreBodyPart skipped: {bodyPart} surgery is disabled in config.");
+                DiagnosticLog.LogVerbose($"RestoreBodyPart skipped: {bodyPart} surgery is disabled in config.");
             }
 
             return true;
@@ -54,9 +55,9 @@ internal static class RestoreBodyPartPatch
             // Keep AI bots (including ScavRegeneration ticks and BotMedecine) on the vanilla path.
             if (HealthContext.IsAiController(__instance))
             {
-                if (SelfTestHelper.IsVerboseLoggingEnabled())
+                if (DiagnosticLog.IsVerboseEnabled())
                 {
-                    SelfTestHelper.LogVerboseThrottled(
+                    DiagnosticLog.LogVerboseThrottled(
                         $"Restore:AI:{bodyPart}",
                         $"AI skip in RestoreBodyPart: bodyPart={bodyPart}, healthPenalty={healthPenalty:0.###} (left on vanilla path).");
                 }
@@ -78,9 +79,9 @@ internal static class RestoreBodyPartPatch
 
             if (!bodyPartState.IsDestroyed)
             {
-                if (SelfTestHelper.IsVerboseLoggingEnabled())
+                if (DiagnosticLog.IsVerboseEnabled())
                 {
-                    SelfTestHelper.LogVerbose($"RestoreBodyPart skipped: {bodyPart} is not destroyed.");
+                    DiagnosticLog.LogVerbose($"RestoreBodyPart skipped: {bodyPart} is not destroyed.");
                 }
 
                 __result = false;
@@ -112,9 +113,9 @@ internal static class RestoreBodyPartPatch
             Il2CppSystem.Action<EBodyPart, ValueStruct>? restoredEvent = __instance.BodyPartRestoredEventField;
             restoredEvent?.Invoke(bodyPart, previousHealth.CurrentAndMaximum);
 
-            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            if (DiagnosticLog.IsVerboseEnabled())
             {
-                SelfTestHelper.LogVerbose(
+                DiagnosticLog.LogVerbose(
                     $"RestoreBodyPart restored {bodyPart}: previousMax={previousHealth.Maximum:0.##}, " +
                     $"restoredMax={restoredMax:0.##}, kitRetention={healthPenalty:0.###}, " +
                     $"surgerySkillReduce={surgerySkillReducePenalty:0.###}, applyMaxHpPenalty={options.ApplyMaxHpPenalty}.");

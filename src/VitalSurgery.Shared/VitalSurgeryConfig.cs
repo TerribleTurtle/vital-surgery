@@ -1,7 +1,8 @@
+using System;
 using BepInEx.Configuration;
 using VitalSurgery.Core;
 
-namespace VitalSurgery.Spt41;
+namespace VitalSurgery.Shared;
 
 internal sealed class VitalSurgeryConfig
 {
@@ -15,7 +16,10 @@ internal sealed class VitalSurgeryConfig
     public ConfigEntry<VitalSurgeryOrder> VitalOrder { get; }
     public ConfigEntry<bool> VerboseDiagnosticLogging { get; }
 
-    public VitalSurgeryConfig(ConfigFile config)
+    public VitalSurgeryConfig(
+        ConfigFile config,
+        Action<ConfigEntryBase> drawPlayerBleedBlackButtons,
+        Action<ConfigEntryBase> drawNearestAiBleedBlackButton)
     {
         AllowHeadSurgery = config.Bind(
             GeneralSection,
@@ -87,7 +91,7 @@ internal sealed class VitalSurgeryConfig
                     IsAdvanced = true,
                     HideDefaultButton = true,
                     Order = 20,
-                    CustomDrawer = SelfTestHelper.DrawPlayerBleedBlackButtons
+                    CustomDrawer = drawPlayerBleedBlackButtons
                 }));
 
         config.Bind(
@@ -102,7 +106,7 @@ internal sealed class VitalSurgeryConfig
                     IsAdvanced = true,
                     HideDefaultButton = true,
                     Order = 10,
-                    CustomDrawer = SelfTestHelper.DrawNearestAiBleedBlackButton
+                    CustomDrawer = drawNearestAiBleedBlackButton
                 }));
     }
 

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using BepInEx.Configuration;
 using Comfort.Common;
 using EFT;
@@ -11,15 +10,11 @@ using UnityEngine;
 namespace VitalSurgery.Spt50;
 
 /// <summary>
-/// In-raid F12 Advanced self-test actions and throttled verbose diagnostic logging.
-/// Has zero gameplay effect unless the player explicitly clicks an Advanced button or enables verbose logging.
+/// In-raid F12 Advanced self-test actions.
+/// Has zero gameplay effect unless the player explicitly clicks an Advanced button.
 /// </summary>
 internal static class SelfTestHelper
 {
-    private const float VerboseThrottleSeconds = 2.0f;
-
-    private static readonly Dictionary<string, float> LastVerboseLogTimes = new(StringComparer.Ordinal);
-
     private static string _lastPlayerStatus = string.Empty;
     private static string _lastAiStatus = string.Empty;
     private static nint _lastRaidControllerPtr;
@@ -35,7 +30,6 @@ internal static class SelfTestHelper
     public static void ResetAllState()
     {
         ResetRaidState();
-        LastVerboseLogTimes.Clear();
         _expandWidthOption = null;
     }
 
@@ -156,39 +150,6 @@ internal static class SelfTestHelper
                 GUILayout.EndVertical();
             }
         }
-    }
-
-    public static bool IsVerboseLoggingEnabled()
-    {
-        return VitalSurgeryPlugin.PluginConfig?.VerboseDiagnosticLogging.Value == true;
-    }
-
-    public static void LogVerbose(string message)
-    {
-        if (!IsVerboseLoggingEnabled())
-        {
-            return;
-        }
-
-        VitalSurgeryPlugin.PluginLog?.LogInfo($"[Verbose] {message}");
-    }
-
-    public static void LogVerboseThrottled(string throttleKey, string message)
-    {
-        if (!IsVerboseLoggingEnabled())
-        {
-            return;
-        }
-
-        float now = Time.realtimeSinceStartup;
-        if (LastVerboseLogTimes.TryGetValue(throttleKey, out float lastTime) &&
-            now - lastTime < VerboseThrottleSeconds)
-        {
-            return;
-        }
-
-        LastVerboseLogTimes[throttleKey] = now;
-        VitalSurgeryPlugin.PluginLog?.LogInfo($"[Verbose] {message}");
     }
 
     private static Il2CppReferenceArray<GUILayoutOption> CreateExpandWidthOption()

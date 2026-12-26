@@ -97,15 +97,12 @@ internal static class HealthContext
         if (requestedPart == EBodyPart.Common)
         {
             int[]? priorityOrdinals = ExtractPriorityOrdinals(medKit);
-            bool headDestroyed = controller.IsBodyPartDestroyed(EBodyPart.Head);
-            bool chestDestroyed = controller.IsBodyPartDestroyed(EBodyPart.Chest);
-            bool hasVital = VitalSurgeryPolicy.TrySelectVitalTarget(
-                headDestroyed,
-                chestDestroyed,
+            bool hasVital = TryResolveVitalTargetFromState(
+                controller,
+                EBodyPart.Common,
                 priorityOrdinals,
                 options,
-                out VitalBodyPart selectedVital);
-            int vitalOrdinal = selectedVital == VitalBodyPart.Head ? (int)EBodyPart.Head : (int)EBodyPart.Chest;
+                out EBodyPart selectedVital);
 
             int[] treatableNonVitals = CollectTreatableNonVitalOrdinals(
                 controller,
@@ -119,7 +116,7 @@ internal static class HealthContext
 
             if (!VitalSurgeryPolicy.TrySelectCommonSurgicalTarget(
                     hasVital,
-                    vitalOrdinal,
+                    (int)selectedVital,
                     hasNonVital,
                     nonVitalOrdinal,
                     VanillaRedirectsCommonToHead(item),
@@ -133,16 +130,9 @@ internal static class HealthContext
             return true;
         }
 
-        if (VitalSurgeryPolicy.TryMapVitalBodyPart((int)requestedPart, out VitalBodyPart vitalPart))
+        if (VitalSurgeryPolicy.TryMapVitalBodyPart((int)requestedPart, out _))
         {
-            if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options) ||
-                !controller.IsBodyPartDestroyed(requestedPart))
-            {
-                return false;
-            }
-
-            resolvedPart = requestedPart;
-            return true;
+            return TryResolveVitalTargetFromState(controller, requestedPart, null, options, out resolvedPart);
         }
 
         if (VanillaRedirectsCommonToHead(item) &&
@@ -170,9 +160,23 @@ internal static class HealthContext
             return false;
         }
 
+        int[]? priorityOrdinals = requestedPart == EBodyPart.Common
+            ? ExtractPriorityOrdinals(medKit)
+            : null;
+        return TryResolveVitalTargetFromState(controller, requestedPart, priorityOrdinals, options, out resolvedPart);
+    }
+
+    private static bool TryResolveVitalTargetFromState(
+        ActiveHealthController controller,
+        EBodyPart requestedPart,
+        int[]? priorityOrdinals,
+        VitalSurgeryOptions options,
+        out EBodyPart resolvedPart)
+    {
+        resolvedPart = default;
+
         if (requestedPart == EBodyPart.Common)
         {
-            int[]? priorityOrdinals = ExtractPriorityOrdinals(medKit);
             bool headDestroyed = controller.IsBodyPartDestroyed(EBodyPart.Head);
             bool chestDestroyed = controller.IsBodyPartDestroyed(EBodyPart.Chest);
             if (!VitalSurgeryPolicy.TrySelectVitalTarget(
@@ -189,17 +193,9 @@ internal static class HealthContext
             return true;
         }
 
-        if (!VitalSurgeryPolicy.TryMapVitalBodyPart((int)requestedPart, out VitalBodyPart vitalPart))
-        {
-            return false;
-        }
-
-        if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options))
-        {
-            return false;
-        }
-
-        if (!controller.IsBodyPartDestroyed(requestedPart))
+        if (!VitalSurgeryPolicy.TryMapVitalBodyPart((int)requestedPart, out VitalBodyPart vitalPart) ||
+            !VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options) ||
+            !controller.IsBodyPartDestroyed(requestedPart))
         {
             return false;
         }

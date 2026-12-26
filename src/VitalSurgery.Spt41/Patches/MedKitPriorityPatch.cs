@@ -2,6 +2,7 @@ using System;
 using EFT.InventoryLogic;
 using HarmonyLib;
 using VitalSurgery.Core;
+using VitalSurgery.Shared;
 
 namespace VitalSurgery.Spt41.Patches;
 
@@ -21,8 +22,7 @@ internal static class MedKitPriorityPatch
         }
 
         VitalSurgeryConfig? config = VitalSurgeryPlugin.PluginConfig;
-        HealthReflection? reflection = VitalSurgeryPlugin.Reflection;
-        if (config == null || reflection == null)
+        if (config == null)
         {
             return;
         }
@@ -35,9 +35,9 @@ internal static class MedKitPriorityPatch
 
         try
         {
-            Item? item = reflection.GetMedKitItem(__instance);
+            Item? item = HealthContext.GetMedKitItem(__instance);
             HealthEffectsComponent? healthEffects = item?.GetItemComponent<HealthEffectsComponent>();
-            if (healthEffects == null || !reflection.TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
+            if (healthEffects == null || !HealthContext.TryGetDestroyedPartSpec(healthEffects, out object? spec) || spec == null)
             {
                 return;
             }
@@ -61,9 +61,9 @@ internal static class MedKitPriorityPatch
 
             __result = updated;
 
-            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            if (DiagnosticLog.IsVerboseEnabled())
             {
-                SelfTestHelper.LogVerboseThrottled(
+                DiagnosticLog.LogVerboseThrottled(
                     "MedKitPriority:Surgical",
                     $"MedKitComponent.BodyPartPriority prioritized vitals: [{string.Join(", ", updated)}].");
             }

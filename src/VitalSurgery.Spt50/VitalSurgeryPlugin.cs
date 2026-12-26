@@ -6,6 +6,7 @@ using BepInEx.Unity.IL2CPP;
 using EFT;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
+using VitalSurgery.Shared;
 
 namespace VitalSurgery.Spt50;
 
@@ -24,7 +25,10 @@ public sealed class VitalSurgeryPlugin : BasePlugin
 
         try
         {
-            PluginConfig = new VitalSurgeryConfig(Config);
+            PluginConfig = new VitalSurgeryConfig(
+                Config,
+                SelfTestHelper.DrawPlayerBleedBlackButtons,
+                SelfTestHelper.DrawNearestAiBleedBlackButton);
 
             _onGameWorldDisposed = DelegateSupport.ConvertDelegate<Il2CppSystem.Action>(new Action(OnGameWorldDisposed));
             GameWorld.add_OnDispose(_onGameWorldDisposed);
@@ -58,6 +62,7 @@ public sealed class VitalSurgeryPlugin : BasePlugin
         _harmony?.UnpatchSelf();
         _harmony = null;
         Patches.PlayerHealthControllerApplyItemPatch.ResetCachedDelegates();
+        DiagnosticLog.Reset();
         SelfTestHelper.ResetAllState();
         PluginConfig = null;
         PluginLog = null;

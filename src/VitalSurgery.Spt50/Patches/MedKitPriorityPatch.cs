@@ -4,6 +4,7 @@ using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using JsonType;
 using VitalSurgery.Core;
+using VitalSurgery.Shared;
 
 namespace VitalSurgery.Spt50.Patches;
 
@@ -67,7 +68,7 @@ internal static class MedKitPriorityPatch
 
             __result = updated;
 
-            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            if (DiagnosticLog.IsVerboseEnabled())
             {
                 EBodyPart[] formatted = new EBodyPart[prioritized.Length];
                 for (int i = 0; i < prioritized.Length; i++)
@@ -75,7 +76,7 @@ internal static class MedKitPriorityPatch
                     formatted[i] = (EBodyPart)prioritized[i];
                 }
 
-                SelfTestHelper.LogVerboseThrottled(
+                DiagnosticLog.LogVerboseThrottled(
                     "MedKitPriority:Surgical",
                     $"MedKitComponent.BodyPartPriority prioritized vitals: [{string.Join(", ", formatted)}].");
             }

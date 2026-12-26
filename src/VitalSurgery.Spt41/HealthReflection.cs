@@ -61,6 +61,8 @@ internal sealed class HealthReflection
     public MethodInfo AddMedEffectMethod { get; }
     public Type MedEffectType { get; }
     public MethodInfo MedEffectInitMethod { get; }
+    public Type MedEffectInitActionType { get; }
+    public MethodInfo MedEffectInitTrampolineInvokeMethod { get; }
 
     public FieldInfo SwitcherHealthControllerField { get; }
     public FieldInfo SwitcherItemField { get; }
@@ -103,6 +105,8 @@ internal sealed class HealthReflection
         MethodInfo addMedEffectMethod,
         Type medEffectType,
         MethodInfo medEffectInitMethod,
+        Type medEffectInitActionType,
+        MethodInfo medEffectInitTrampolineInvokeMethod,
         FieldInfo switcherHealthControllerField,
         FieldInfo switcherItemField,
         FieldInfo uiContextHealthControllerField,
@@ -143,6 +147,8 @@ internal sealed class HealthReflection
         AddMedEffectMethod = addMedEffectMethod;
         MedEffectType = medEffectType;
         MedEffectInitMethod = medEffectInitMethod;
+        MedEffectInitActionType = medEffectInitActionType;
+        MedEffectInitTrampolineInvokeMethod = medEffectInitTrampolineInvokeMethod;
         SwitcherHealthControllerField = switcherHealthControllerField;
         SwitcherItemField = switcherItemField;
         UiContextHealthControllerField = uiContextHealthControllerField;
@@ -274,6 +280,15 @@ internal sealed class HealthReflection
         MethodInfo? medEffectInitMethod = medEffectType != null
             ? AccessTools.Method(medEffectType, "Init", new[] { typeof(Item), typeof(float) })
             : null;
+        Type? medEffectInitActionType = medEffectType != null
+            ? typeof(Action<>).MakeGenericType(medEffectType)
+            : null;
+        MethodInfo? openTrampolineInvoke = typeof(MedEffectInitTrampoline).GetMethod(
+            nameof(MedEffectInitTrampoline.Invoke),
+            BindingFlags.Instance | BindingFlags.Public);
+        MethodInfo? medEffectInitTrampolineInvokeMethod = openTrampolineInvoke != null && medEffectType != null
+            ? openTrampolineInvoke.MakeGenericMethod(medEffectType)
+            : null;
         MethodInfo? openAddEffectMethod = ahcType
             .GetMethods(AnyInstance)
             .FirstOrDefault(m =>
@@ -347,6 +362,8 @@ internal sealed class HealthReflection
             addMedEffectMethod == null ||
             medEffectType == null ||
             medEffectInitMethod == null ||
+            medEffectInitActionType == null ||
+            medEffectInitTrampolineInvokeMethod == null ||
             switcherHealthControllerField == null ||
             switcherItemField == null ||
             uiContextHealthControllerField == null ||
@@ -370,6 +387,7 @@ internal sealed class HealthReflection
                 $"SkillBuffValue={skillBuffValueField != null}, SpecCost={specCostField != null}, " +
                 $"SyncDestroyed={syncDestroyedMethod != null}, SyncBodyHealth={syncBodyHealthMethod != null}, " +
                 $"AddMedEffect={addMedEffectMethod != null}, MedEffectInit={medEffectInitMethod != null}, " +
+                $"MedEffectInitTrampoline={medEffectInitActionType != null && medEffectInitTrampolineInvokeMethod != null}, " +
                 $"SwitcherFields={switcherHealthControllerField != null && switcherItemField != null}, " +
                 $"UiContextHC={uiContextHealthControllerField != null}, " +
                 $"HealthBarFields={healthBarHealthControllerField != null && healthBarBodyPartField != null && healthBarAnimatorField != null}.");
@@ -405,6 +423,8 @@ internal sealed class HealthReflection
             addMedEffectMethod,
             medEffectType,
             medEffectInitMethod,
+            medEffectInitActionType,
+            medEffectInitTrampolineInvokeMethod,
             switcherHealthControllerField,
             switcherItemField,
             uiContextHealthControllerField,
@@ -617,7 +637,7 @@ internal sealed class HealthReflection
         return true;
     }
 
-    public EBodyPart[] GetTreatableNonVitalLimbs(ActiveHealthController controller, Item? item)
+    public int[] GetTreatableNonVitalLimbOrdinals(ActiveHealthController controller, Item? item)
     {
         if (!TryValidateSurgicalItem(
                 controller,
@@ -626,32 +646,11 @@ internal sealed class HealthReflection
                 out MedKitComponent? medKit) ||
             healthEffects == null)
         {
-            return Array.Empty<EBodyPart>();
+            return Array.Empty<int>();
         }
 
-        int[] ordinals = CollectTreatableNonVitalOrdinals(controller, healthEffects, medKit);
-        if (ordinals.Length == 0)
-        {
-            return Array.Empty<EBodyPart>();
-        }
-
-        EBodyPart[] parts = new EBodyPart[ordinals.Length];
-        for (int i = 0; i < ordinals.Length; i++)
-        {
-            parts[i] = (EBodyPart)ordinals[i];
-        }
-
-        return parts;
+        return CollectTreatableNonVitalOrdinals(controller, healthEffects, medKit);
     }
-
-    private static readonly EBodyPart[] NonVitalBodyParts =
-    {
-        EBodyPart.Stomach,
-        EBodyPart.RightLeg,
-        EBodyPart.LeftLeg,
-        EBodyPart.RightArm,
-        EBodyPart.LeftArm
-    };
 
     private bool TryValidateSurgicalItem(
         ActiveHealthController controller,
@@ -682,8 +681,7 @@ internal sealed class HealthReflection
         return VitalSurgeryPolicy.CanAffordDestroyedPart(
             hasDestroyedPartSpec: true,
             hasMedKit: hasMedKit,
-            initialKitResource: resource,
-            remainingResource: resource,
+            kitResource: resource,
             specCost: GetSpecCost(spec));
     }
 
@@ -709,14 +707,15 @@ internal sealed class HealthReflection
         HealthEffectsComponent healthEffects,
         MedKitComponent? medKit)
     {
+        IReadOnlyList<int> defaultOrder = VitalSurgeryPolicy.DefaultNonVitalLimbOrder;
         int count = 0;
-        int[] buffer = new int[NonVitalBodyParts.Length];
-        for (int i = 0; i < NonVitalBodyParts.Length; i++)
+        int[] buffer = new int[defaultOrder.Count];
+        for (int i = 0; i < defaultOrder.Count; i++)
         {
-            EBodyPart part = NonVitalBodyParts[i];
-            if (controller.CanApplyToBodyPart(healthEffects, medKit, part))
+            int ordinal = defaultOrder[i];
+            if (controller.CanApplyToBodyPart(healthEffects, medKit, (EBodyPart)ordinal))
             {
-                buffer[count++] = (int)part;
+                buffer[count++] = ordinal;
             }
         }
 
@@ -759,6 +758,9 @@ internal sealed class HealthReflection
             return false;
         }
 
+        // Intentional SPT 4.1 vs SPT 5.0 difference: SPT 4.1's vanilla TryGetBodyPartToApply
+        // redirects Common -> Head only when StimulatorBuffs is non-empty, whereas SPT 5.0
+        // redirects both Stimulator subclasses and items with non-empty StimulatorBuffs.
         HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
         return healthEffects != null && !string.IsNullOrEmpty(healthEffects.StimulatorBuffs);
     }
@@ -766,27 +768,24 @@ internal sealed class HealthReflection
     public IHealthEffect? StartVitalMedEffect(ActiveHealthController controller, Meds meds, EBodyPart targetPart)
     {
         float startDelay = ResolveMedEffectStartDelay(meds);
-        float useTime = meds.HealthEffectsComponent.UseTimeFor(targetPart);
-        ValueStruct partHealth = ((IHealthController)controller).GetBodyPartHealth(targetPart, rounded: false);
-        float speedFactor = 1f;
-        if (partHealth.Maximum - partHealth.Current < 10f)
-        {
-            speedFactor += 0.2f;
-        }
+        IHealthController healthView = controller;
+        ValueStruct partHealth = healthView.GetBodyPartHealth(targetPart, rounded: false);
+        bool isDestroyed = healthView.IsBodyPartDestroyed(targetPart);
+        bool affectsDestroyed = meds.HealthEffectsComponent.AffectsAny(EDamageEffectType.DestroyedPart);
+        float surgerySpeedBonus = isDestroyed && affectsDestroyed ? GetSurgerySpeedBonus(controller) : 0f;
+        float useTime = VitalSurgeryPolicy.ComputeSurgicalUseTime(
+            meds.HealthEffectsComponent.UseTimeFor(targetPart),
+            partHealth.Current,
+            partHealth.Maximum,
+            isDestroyed,
+            affectsDestroyed,
+            surgerySpeedBonus);
 
-        useTime /= speedFactor;
-        if (((IHealthController)controller).IsBodyPartDestroyed(targetPart) &&
-            meds.HealthEffectsComponent.AffectsAny(EDamageEffectType.DestroyedPart))
-        {
-            useTime /= 1f + GetSurgerySpeedBonus(controller);
-        }
-
-        Type initActionType = typeof(Action<>).MakeGenericType(MedEffectType);
         MedEffectInitTrampoline trampoline = new(MedEffectInitMethod, meds);
-        MethodInfo invokeMethod = typeof(MedEffectInitTrampoline)
-            .GetMethod(nameof(MedEffectInitTrampoline.Invoke), BindingFlags.Instance | BindingFlags.Public)!
-            .MakeGenericMethod(MedEffectType);
-        Delegate initDelegate = Delegate.CreateDelegate(initActionType, trampoline, invokeMethod);
+        Delegate initDelegate = Delegate.CreateDelegate(
+            MedEffectInitActionType,
+            trampoline,
+            MedEffectInitTrampolineInvokeMethod);
 
         return AddMedEffectMethod.Invoke(
             controller,

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using EFT;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
@@ -207,7 +208,7 @@ internal static class HealthContext
         return true;
     }
 
-    public static EBodyPart[] GetTreatableNonVitalLimbs(ActiveHealthController? controller, Item? item)
+    public static int[] GetTreatableNonVitalLimbOrdinals(ActiveHealthController? controller, Item? item)
     {
         if (!TryValidateSurgicalItem(
                 controller,
@@ -218,32 +219,11 @@ internal static class HealthContext
             controller == null ||
             healthEffects == null)
         {
-            return Array.Empty<EBodyPart>();
+            return Array.Empty<int>();
         }
 
-        int[] ordinals = CollectTreatableNonVitalOrdinals(controller, healthEffects, medKit, resourceUsageMultiplier);
-        if (ordinals.Length == 0)
-        {
-            return Array.Empty<EBodyPart>();
-        }
-
-        EBodyPart[] parts = new EBodyPart[ordinals.Length];
-        for (int i = 0; i < ordinals.Length; i++)
-        {
-            parts[i] = (EBodyPart)ordinals[i];
-        }
-
-        return parts;
+        return CollectTreatableNonVitalOrdinals(controller, healthEffects, medKit, resourceUsageMultiplier);
     }
-
-    private static readonly EBodyPart[] NonVitalBodyParts =
-    {
-        EBodyPart.Stomach,
-        EBodyPart.RightLeg,
-        EBodyPart.LeftLeg,
-        EBodyPart.RightArm,
-        EBodyPart.LeftArm
-    };
 
     private static bool TryValidateSurgicalItem(
         ActiveHealthController? controller,
@@ -279,8 +259,7 @@ internal static class HealthContext
         return VitalSurgeryPolicy.CanAffordDestroyedPart(
             hasDestroyedPartSpec: true,
             hasMedKit: hasMedKit,
-            initialKitResource: resource,
-            remainingResource: resource,
+            kitResource: resource,
             specCost: spec.Cost,
             resourceUsageMultiplier: resourceUsageMultiplier);
     }
@@ -309,14 +288,15 @@ internal static class HealthContext
         MedKitComponent? medKit,
         float resourceUsageMultiplier)
     {
+        IReadOnlyList<int> defaultOrder = VitalSurgeryPolicy.DefaultNonVitalLimbOrder;
         int count = 0;
-        int[] buffer = new int[NonVitalBodyParts.Length];
-        for (int i = 0; i < NonVitalBodyParts.Length; i++)
+        int[] buffer = new int[defaultOrder.Count];
+        for (int i = 0; i < defaultOrder.Count; i++)
         {
-            EBodyPart part = NonVitalBodyParts[i];
-            if (controller.CanApplyToBodyPart(healthEffects, medKit, part, resourceUsageMultiplier))
+            int ordinal = defaultOrder[i];
+            if (controller.CanApplyToBodyPart(healthEffects, medKit, (EBodyPart)ordinal, resourceUsageMultiplier))
             {
-                buffer[count++] = (int)part;
+                buffer[count++] = ordinal;
             }
         }
 
@@ -360,6 +340,9 @@ internal static class HealthContext
             return false;
         }
 
+        // Intentional SPT 5.0 vs SPT 4.1 difference: SPT 5.0's vanilla TryGetBodyPartToApply
+        // redirects Common -> Head for both Stimulator subclasses and items with non-empty
+        // StimulatorBuffs, whereas SPT 4.1 only redirects when StimulatorBuffs is non-empty.
         if (item.TryCast<Stimulator>() != null)
         {
             return true;
@@ -372,20 +355,17 @@ internal static class HealthContext
     public static IHealthEffect? StartVitalMedEffect(ActiveHealthController controller, Meds meds, EBodyPart targetPart)
     {
         float startDelay = ResolveMedEffectStartDelay(meds);
-        float useTime = meds.HealthEffectsComponent.UseTimeFor(targetPart);
         ValueStruct partHealth = controller.GetBodyPartHealth(targetPart, rounded: false);
-        float speedFactor = 1f;
-        if (partHealth.Maximum - partHealth.Current < 10f)
-        {
-            speedFactor += 0.2f;
-        }
-
-        useTime /= speedFactor;
-        if (controller.IsBodyPartDestroyed(targetPart) &&
-            meds.HealthEffectsComponent.AffectsAny(EDamageEffectType.DestroyedPart))
-        {
-            useTime /= 1f + GetSurgerySpeedBonus(controller);
-        }
+        bool isDestroyed = controller.IsBodyPartDestroyed(targetPart);
+        bool affectsDestroyed = meds.HealthEffectsComponent.AffectsAny(EDamageEffectType.DestroyedPart);
+        float surgerySpeedBonus = isDestroyed && affectsDestroyed ? GetSurgerySpeedBonus(controller) : 0f;
+        float useTime = VitalSurgeryPolicy.ComputeSurgicalUseTime(
+            meds.HealthEffectsComponent.UseTimeFor(targetPart),
+            partHealth.Current,
+            partHealth.Maximum,
+            isDestroyed,
+            affectsDestroyed,
+            surgerySpeedBonus);
 
         Il2CppSystem.Action<ActiveHealthController.MedEffect>? initAction =
             DelegateSupport.ConvertDelegate<Il2CppSystem.Action<ActiveHealthController.MedEffect>>(

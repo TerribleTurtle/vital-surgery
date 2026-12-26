@@ -57,6 +57,7 @@ public sealed class VitalSurgeryPlugin : BasePlugin
 
         _harmony?.UnpatchSelf();
         _harmony = null;
+        Patches.PlayerHealthControllerApplyItemPatch.ResetCachedDelegates();
         SelfTestHelper.ResetAllState();
         PluginConfig = null;
         PluginLog = null;

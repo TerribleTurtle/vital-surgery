@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using VitalSurgery.Core;
 using Xunit;
 
@@ -107,26 +108,23 @@ public sealed class VitalSurgeryPolicyTests
     }
 
     [Theory]
-    [InlineData(false, false, 0f, 0f, 0f, 1f, false)]    // Item cannot fix DestroyedPart
-    [InlineData(true, false, 0f, 0f, 0f, 1f, true)]      // Non-medkit surgical item with DestroyedPart spec
-    [InlineData(true, true, 3f, 3f, 0f, 1f, true)]       // CMS (3 uses, cost 0)
-    [InlineData(true, true, 0f, 0f, 0f, 1f, false)]      // Truly depleted medkit (0 initial resource)
-    [InlineData(true, true, 100f, 0f, 0f, 1f, true)]     // Hybrid kit: prior effects spent HP pool, zero-cost DestroyedPart still allowed
-    [InlineData(true, true, 100f, 0f, 1f, 1f, false)]    // Hybrid kit: prior effects spent HP pool, non-zero cost unaffordable
-    [InlineData(true, true, 10f, 10f, 10f, 1f, true)]    // Exact resource match
-    [InlineData(true, true, 10f, 9.9f, 10f, 1f, false)]  // Insufficient remaining resource
-    [InlineData(true, true, 10f, 5f, 10f, 0.5f, true)]   // SPT 5.0 multiplier halves cost to 5
-    [InlineData(true, true, 10f, 10f, 10f, 1.5f, false)] // SPT 5.0 multiplier raises cost to 15
-    [InlineData(true, true, 10f, 5f, -5f, 1f, true)]     // Negative spec cost clamps to 0
-    [InlineData(true, true, 10f, 5f, 10f, 0f, true)]     // Zero multiplier clamps cost to 0
-    [InlineData(true, true, 10f, 5f, 10f, -1f, true)]    // Negative multiplier clamps cost to 0
-    [InlineData(true, true, -1f, 5f, 0f, 1f, false)]     // Negative initial resource rejected
-    [InlineData(true, true, 10f, -1f, 0f, 1f, false)]    // Negative remaining resource rejected
+    [InlineData(false, false, 0f, 0f, 1f, false)]    // Item cannot fix DestroyedPart
+    [InlineData(true, false, 0f, 0f, 1f, true)]      // Non-medkit surgical item with DestroyedPart spec
+    [InlineData(true, true, 3f, 0f, 1f, true)]       // CMS (3 uses, cost 0)
+    [InlineData(true, true, 0f, 0f, 1f, false)]      // Truly depleted medkit (0 resource)
+    [InlineData(true, true, 0f, 1f, 1f, false)]      // Depleted medkit with non-zero cost unaffordable
+    [InlineData(true, true, 10f, 10f, 1f, true)]     // Exact resource match
+    [InlineData(true, true, 9.9f, 10f, 1f, false)]   // Insufficient resource
+    [InlineData(true, true, 5f, 10f, 0.5f, true)]    // SPT 5.0 multiplier halves cost to 5
+    [InlineData(true, true, 10f, 10f, 1.5f, false)]  // SPT 5.0 multiplier raises cost to 15
+    [InlineData(true, true, 5f, -5f, 1f, true)]      // Negative spec cost clamps to 0
+    [InlineData(true, true, 5f, 10f, 0f, true)]      // Zero multiplier clamps cost to 0
+    [InlineData(true, true, 5f, 10f, -1f, true)]     // Negative multiplier clamps cost to 0
+    [InlineData(true, true, -1f, 0f, 1f, false)]     // Negative resource rejected
     public void CanAffordDestroyedPart_ValidatesSpecResourceAndMultiplier(
         bool hasSpec,
         bool hasMedKit,
-        float initialResource,
-        float remainingResource,
+        float kitResource,
         float specCost,
         float multiplier,
         bool expected)
@@ -134,8 +132,7 @@ public sealed class VitalSurgeryPolicyTests
         bool actual = VitalSurgeryPolicy.CanAffordDestroyedPart(
             hasSpec,
             hasMedKit,
-            initialResource,
-            remainingResource,
+            kitResource,
             specCost,
             multiplier);
 
@@ -145,48 +142,190 @@ public sealed class VitalSurgeryPolicyTests
     [Fact]
     public void CanAffordDestroyedPart_RejectsNaNAndInfinityResources()
     {
-        Assert.False(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, float.NaN, 10f, 0f, 1f));
-        Assert.False(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, float.PositiveInfinity, 10f, 0f, 1f));
-        Assert.False(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, 10f, float.NaN, 0f, 1f));
-        Assert.False(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, 10f, float.PositiveInfinity, 0f, 1f));
-        Assert.True(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, 10f, 10f, 5f, float.NaN));
-        Assert.True(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, 10f, 10f, 5f, float.PositiveInfinity));
+        Assert.False(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, float.NaN, 0f, 1f));
+        Assert.False(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, float.PositiveInfinity, 0f, 1f));
+        Assert.False(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, float.NegativeInfinity, 0f, 1f));
+        Assert.True(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, 10f, 5f, float.NaN));
+        Assert.True(VitalSurgeryPolicy.CanAffordDestroyedPart(true, true, 10f, 5f, float.PositiveInfinity));
     }
 
     [Fact]
-    public void ComputeRemainingResource_DeductsExistingEffectCostsWithMultiplier()
+    public void BodyPartOrdinalsAndDefaultNonVitalLimbOrder_MatchVanillaAndAreImmutable()
     {
-        float remaining = VitalSurgeryPolicy.ComputeRemainingResource(
-            initialResource: 100f,
-            existingEffectCosts: new[] { 20f, 30f },
-            resourceUsageMultiplier: 0.5f);
+        Assert.Equal(-1, VitalSurgeryPolicy.InvalidBodyPartOrdinal);
+        Assert.Equal(0, VitalSurgeryPolicy.HeadOrdinal);
+        Assert.Equal(1, VitalSurgeryPolicy.ThoraxOrdinal);
+        Assert.Equal(2, VitalSurgeryPolicy.StomachOrdinal);
+        Assert.Equal(3, VitalSurgeryPolicy.LeftArmOrdinal);
+        Assert.Equal(4, VitalSurgeryPolicy.RightArmOrdinal);
+        Assert.Equal(5, VitalSurgeryPolicy.LeftLegOrdinal);
+        Assert.Equal(6, VitalSurgeryPolicy.RightLegOrdinal);
 
-        Assert.Equal(75f, remaining);
+        Assert.Equal(
+            new[]
+            {
+                VitalSurgeryPolicy.StomachOrdinal,
+                VitalSurgeryPolicy.RightLegOrdinal,
+                VitalSurgeryPolicy.LeftLegOrdinal,
+                VitalSurgeryPolicy.RightArmOrdinal,
+                VitalSurgeryPolicy.LeftArmOrdinal
+            },
+            VitalSurgeryPolicy.DefaultNonVitalLimbOrder);
+
+        Assert.False(VitalSurgeryPolicy.DefaultNonVitalLimbOrder is int[]);
+        if (VitalSurgeryPolicy.DefaultNonVitalLimbOrder is IList<int> list)
+        {
+            Assert.True(list.IsReadOnly);
+            Assert.Throws<NotSupportedException>(() => list[0] = 99);
+        }
+    }
+
+    [Theory]
+    [InlineData(16f, 0f, 85f, true, true, 0f, 16f)]                    // Destroyed Thorax (85 missing >= 10), 0 speed bonus
+    [InlineData(16f, 0f, 85f, true, true, 0.5f, 16f / 1.5f)]           // Destroyed Thorax with +50% SurgerySpeed
+    [InlineData(16f, 0f, 9f, true, true, 0f, 16f / 1.2f)]              // Heavily penalized destroyed Head (9 missing < 10 -> +20% speed)
+    [InlineData(16f, 0f, 9f, true, true, 0.5f, (16f / 1.2f) / 1.5f)]   // Minor missing HP (< 10) + SurgerySpeed combined
+    [InlineData(16f, 25f, 35f, true, true, 0f, 16f)]                   // Exactly 10 missing HP does NOT get minor bonus
+    [InlineData(16f, 25.1f, 35f, true, true, 0f, 16f / 1.2f)]          // 9.9 missing HP (< 10) gets +20% minor bonus
+    [InlineData(16f, 0f, 85f, false, true, 0.5f, 16f)]                 // Not destroyed -> SurgerySpeed divisor not applied
+    [InlineData(16f, 0f, 85f, true, false, 0.5f, 16f)]                 // Item does not affect DestroyedPart -> SurgerySpeed not applied
+    [InlineData(16f, 0f, 85f, true, true, -0.2f, 16f / 0.8f)]          // Mild negative speed modifier (> -1) slows surgery
+    [InlineData(16f, 0f, 85f, true, true, -1f, 16f)]                   // -1f speed bonus guarded against divide-by-zero
+    [InlineData(16f, 0f, 85f, true, true, -2.5f, 16f)]                 // < -1f speed bonus guarded against negative time
+    [InlineData(0f, 0f, 85f, true, true, 0.5f, 0f)]                    // Zero base use time stays 0
+    [InlineData(-5f, 0f, 85f, true, true, 0.5f, 0f)]                   // Negative base use time clamps to 0
+    public void ComputeSurgicalUseTime_MatchesVanillaFormulaAndClampsInvalidDivisors(
+        float baseUseTime,
+        float currentHealth,
+        float maxHealth,
+        bool isBodyPartDestroyed,
+        bool affectsDestroyedPart,
+        float surgerySpeedBonus,
+        float expectedUseTime)
+    {
+        float actual = VitalSurgeryPolicy.ComputeSurgicalUseTime(
+            baseUseTime,
+            currentHealth,
+            maxHealth,
+            isBodyPartDestroyed,
+            affectsDestroyedPart,
+            surgerySpeedBonus);
+
+        Assert.Equal(expectedUseTime, actual, precision: 5);
     }
 
     [Fact]
-    public void ComputeRemainingResource_ClampsAtZeroWhenExhausted()
+    public void ComputeSurgicalUseTime_HandlesNaNAndInfinityInputsSafely()
     {
-        float remaining = VitalSurgeryPolicy.ComputeRemainingResource(
-            initialResource: 10f,
-            existingEffectCosts: new[] { 15f, 5f },
-            resourceUsageMultiplier: 1f);
+        Assert.Equal(0f, VitalSurgeryPolicy.ComputeSurgicalUseTime(float.NaN, 0f, 85f, true, true, 0f));
+        Assert.Equal(0f, VitalSurgeryPolicy.ComputeSurgicalUseTime(float.PositiveInfinity, 0f, 85f, true, true, 0f));
+        Assert.Equal(0f, VitalSurgeryPolicy.ComputeSurgicalUseTime(float.NegativeInfinity, 0f, 85f, true, true, 0f));
 
-        Assert.Equal(0f, remaining);
+        Assert.Equal(16f, VitalSurgeryPolicy.ComputeSurgicalUseTime(16f, float.NaN, 85f, true, true, 0f));
+        Assert.Equal(16f, VitalSurgeryPolicy.ComputeSurgicalUseTime(16f, 0f, float.NaN, true, true, 0f));
+        Assert.Equal(16f, VitalSurgeryPolicy.ComputeSurgicalUseTime(16f, float.PositiveInfinity, 85f, true, true, 0f));
+        Assert.Equal(16f, VitalSurgeryPolicy.ComputeSurgicalUseTime(16f, 0f, float.NegativeInfinity, true, true, 0f));
+
+        Assert.Equal(16f, VitalSurgeryPolicy.ComputeSurgicalUseTime(16f, 0f, 85f, true, true, float.NaN));
+        Assert.Equal(16f, VitalSurgeryPolicy.ComputeSurgicalUseTime(16f, 0f, 85f, true, true, float.PositiveInfinity));
+        Assert.Equal(16f, VitalSurgeryPolicy.ComputeSurgicalUseTime(16f, 0f, 85f, true, true, float.NegativeInfinity));
     }
 
     [Fact]
-    public void ComputeRemainingResource_HandlesNullEmptyAndNonFiniteInputs()
+    public void BuildLimbSelectorOrder_OrdersVitalsAndLimbsForSurgicalKitsAndStimulators()
     {
-        Assert.Equal(50f, VitalSurgeryPolicy.ComputeRemainingResource(50f, null, 1f));
-        Assert.Equal(50f, VitalSurgeryPolicy.ComputeRemainingResource(50f, Array.Empty<float>(), 1f));
-        Assert.Equal(0f, VitalSurgeryPolicy.ComputeRemainingResource(0f, new[] { 1f }, 1f));
-        Assert.Equal(0f, VitalSurgeryPolicy.ComputeRemainingResource(-10f, new[] { 1f }, 1f));
-        Assert.Equal(0f, VitalSurgeryPolicy.ComputeRemainingResource(float.NaN, new[] { 1f }, 1f));
-        Assert.Equal(0f, VitalSurgeryPolicy.ComputeRemainingResource(float.PositiveInfinity, new[] { 1f }, 1f));
-        Assert.Equal(50f, VitalSurgeryPolicy.ComputeRemainingResource(50f, new[] { -5f, float.NaN, float.PositiveInfinity }, 1f));
-        Assert.Equal(50f, VitalSurgeryPolicy.ComputeRemainingResource(50f, new[] { 20f }, 0f));
-        Assert.Equal(50f, VitalSurgeryPolicy.ComputeRemainingResource(50f, new[] { 20f }, float.NaN));
+        var thoraxFirstPrioritize = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: true, VitalSurgeryOrder.ThoraxFirst);
+        var headFirstPrioritize = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: true, VitalSurgeryOrder.HeadFirst);
+        var thoraxFirstLimbsFirst = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: false, VitalSurgeryOrder.ThoraxFirst);
+        var headFirstLimbsFirst = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: false, VitalSurgeryOrder.HeadFirst);
+
+        // Non-stim surgical kit: PrioritizeVitalsOverLimbs ON -> vitals prepended in VitalOrder; stim limbs ignored
+        Assert.Equal(
+            new[] { 1, 0, 2, 6 },
+            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals: new[] { 2, 6 },
+                canHealHead: true,
+                canHealThorax: true,
+                isStimulator: false,
+                treatableNonVitalOrdinals: new[] { 5, 3 },
+                options: thoraxFirstPrioritize));
+
+        Assert.Equal(
+            new[] { 0, 1, 2, 6 },
+            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals: new[] { 2, 6 },
+                canHealHead: true,
+                canHealThorax: true,
+                isStimulator: false,
+                treatableNonVitalOrdinals: new[] { 5, 3 },
+                options: headFirstPrioritize));
+
+        // Non-stim surgical kit: PrioritizeVitalsOverLimbs OFF -> existing limbs first, then vitals in VitalOrder
+        Assert.Equal(
+            new[] { 2, 6, 1, 0 },
+            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals: new[] { 2, 6 },
+                canHealHead: true,
+                canHealThorax: true,
+                isStimulator: false,
+                treatableNonVitalOrdinals: null,
+                options: thoraxFirstLimbsFirst));
+
+        // Surgical stimulator: PrioritizeVitalsOverLimbs ON -> vitals then existing then treatable non-vital limbs
+        Assert.Equal(
+            new[] { 1, 0, 2, 5 },
+            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals: null,
+                canHealHead: true,
+                canHealThorax: true,
+                isStimulator: true,
+                treatableNonVitalOrdinals: new[] { 2, 5 },
+                options: thoraxFirstPrioritize));
+
+        // Surgical stimulator: PrioritizeVitalsOverLimbs OFF -> existing then treatable non-vital limbs then vitals
+        Assert.Equal(
+            new[] { 3, 2, 5, 0, 1 },
+            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals: new[] { 3 },
+                canHealHead: true,
+                canHealThorax: true,
+                isStimulator: true,
+                treatableNonVitalOrdinals: new[] { 2, 5 },
+                options: headFirstLimbsFirst));
+    }
+
+    [Fact]
+    public void BuildLimbSelectorOrder_DeduplicatesExistingEntriesRespectsTogglesAndHandlesEmptyInputs()
+    {
+        var headDisabled = new VitalSurgeryOptions(allowHeadSurgery: false, allowThoraxSurgery: true, applyMaxHpPenalty: true, prioritizeVitalsOverLimbs: true);
+
+        // Deduplicates vitals and limbs already in existing list, ignores invalid ordinals and smuggled vitals in stim list
+        Assert.Equal(
+            new[] { 1, 2, 5 },
+            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals: new[] { 2, 1, 2, VitalSurgeryPolicy.InvalidBodyPartOrdinal },
+                canHealHead: true,
+                canHealThorax: true,
+                isStimulator: true,
+                treatableNonVitalOrdinals: new[] { 0, 2, 5, 5, VitalSurgeryPolicy.InvalidBodyPartOrdinal },
+                options: headDisabled));
+
+        // No eligible vitals and no existing or stim limbs -> empty array
+        Assert.Empty(VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            existingOrdinals: null,
+            canHealHead: false,
+            canHealThorax: false,
+            isStimulator: false,
+            treatableNonVitalOrdinals: null,
+            options: VitalSurgeryOptions.Default));
+
+        Assert.Empty(VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            existingOrdinals: Array.Empty<int>(),
+            canHealHead: false,
+            canHealThorax: false,
+            isStimulator: true,
+            treatableNonVitalOrdinals: Array.Empty<int>(),
+            options: VitalSurgeryOptions.Default));
     }
 
     [Fact]
@@ -459,8 +598,7 @@ public sealed class VitalSurgeryPolicyTests
             VitalSurgeryPolicy.CanAffordDestroyedPart(
                 hasDestroyedPartSpec: true,
                 hasMedKit: hasMedKit,
-                initialKitResource: resource,
-                remainingResource: resource,
+                kitResource: resource,
                 specCost: specCost,
                 resourceUsageMultiplier: multiplier));
     }

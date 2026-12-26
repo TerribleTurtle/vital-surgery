@@ -176,75 +176,67 @@ internal static class VitalSurgeryCallerPatches
         try
         {
             VitalSurgeryOptions options = config.ToOptions();
-            bool addedAny = false;
-            List<EBodyPart>? targetList = result;
+            bool canHealHead = reflection.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Head, options, out _);
+            bool canHealThorax = reflection.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Chest, options, out _);
+            int[]? treatableNonVitalOrdinals = isStimulator
+                ? reflection.GetTreatableNonVitalLimbOrdinals(ahc, meds)
+                : null;
 
-            EBodyPart[] orderedVitals = options.VitalOrder == VitalSurgeryOrder.HeadFirst
-                ? new[] { EBodyPart.Head, EBodyPart.Chest }
-                : new[] { EBodyPart.Chest, EBodyPart.Head };
-
-            void AppendVitals(bool prepend)
+            if (!canHealHead &&
+                !canHealThorax &&
+                (treatableNonVitalOrdinals == null || treatableNonVitalOrdinals.Length == 0))
             {
-                int insertAt = 0;
-                for (int i = 0; i < orderedVitals.Length; i++)
+                return;
+            }
+
+            int[]? existingOrdinals = null;
+            if (result != null && result.Count > 0)
+            {
+                existingOrdinals = new int[result.Count];
+                for (int i = 0; i < result.Count; i++)
                 {
-                    EBodyPart vitalPart = orderedVitals[i];
-                    if (!reflection.TryResolveVitalSurgeryTarget(ahc, meds, vitalPart, options, out _))
-                    {
-                        continue;
-                    }
-
-                    targetList ??= new List<EBodyPart>();
-                    if (!targetList.Contains(vitalPart))
-                    {
-                        if (prepend)
-                        {
-                            targetList.Insert(insertAt++, vitalPart);
-                        }
-                        else
-                        {
-                            targetList.Add(vitalPart);
-                        }
-
-                        addedAny = true;
-                    }
+                    existingOrdinals[i] = (int)result[i];
                 }
             }
 
-            void AppendStimLimbs()
+            int[] ordered = VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals,
+                canHealHead,
+                canHealThorax,
+                isStimulator,
+                treatableNonVitalOrdinals,
+                options);
+            if (ordered.Length == 0)
             {
-                EBodyPart[] limbs = reflection.GetTreatableNonVitalLimbs(ahc, meds);
-                for (int i = 0; i < limbs.Length; i++)
+                return;
+            }
+
+            bool changed = result == null || result.Count != ordered.Length;
+            if (!changed && result != null)
+            {
+                for (int i = 0; i < ordered.Length; i++)
                 {
-                    EBodyPart limbPart = limbs[i];
-                    targetList ??= new List<EBodyPart>();
-                    if (!targetList.Contains(limbPart))
+                    if ((int)result[i] != ordered[i])
                     {
-                        targetList.Add(limbPart);
-                        addedAny = true;
+                        changed = true;
+                        break;
                     }
                 }
             }
 
-            if (isStimulator && !options.PrioritizeVitalsOverLimbs)
+            if (!changed)
             {
-                AppendStimLimbs();
-                AppendVitals(prepend: false);
-            }
-            else
-            {
-                AppendVitals(prepend: options.PrioritizeVitalsOverLimbs);
-                if (isStimulator)
-                {
-                    AppendStimLimbs();
-                }
+                return;
             }
 
-            result = targetList;
-            if (addedAny && result != null && result.Count > 0)
+            result ??= new List<EBodyPart>(ordered.Length);
+            result.Clear();
+            for (int i = 0; i < ordered.Length; i++)
             {
-                __result = true;
+                result.Add((EBodyPart)ordered[i]);
             }
+
+            __result = true;
         }
         catch (Exception ex)
         {
@@ -492,7 +484,7 @@ internal static class VitalSurgeryCallerPatches
             bool healsBodyPartHp = medKit != null && medKit.HpResourceRate > 0f;
 
             bool hasNextBodyPart = false;
-            int nextPartOrdinal = -1;
+            int nextPartOrdinal = VitalSurgeryPolicy.InvalidBodyPartOrdinal;
             bool nextPartDestroyed = false;
             bool nextPartCanApplyVanilla = false;
 

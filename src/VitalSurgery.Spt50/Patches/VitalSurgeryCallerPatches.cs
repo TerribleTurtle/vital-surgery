@@ -225,75 +225,68 @@ internal static class HealingLimbSelectorTryGetLimbsPatch
         try
         {
             VitalSurgeryOptions options = config.ToOptions();
-            bool addedAny = false;
-            Il2CppSystem.Collections.Generic.List<EBodyPart>? targetList = result;
+            bool canHealHead = HealthContext.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Head, options, out _);
+            bool canHealThorax = HealthContext.TryResolveVitalSurgeryTarget(ahc, meds, EBodyPart.Chest, options, out _);
+            int[]? treatableNonVitalOrdinals = isStimulator
+                ? HealthContext.GetTreatableNonVitalLimbOrdinals(ahc, meds)
+                : null;
 
-            EBodyPart[] orderedVitals = options.VitalOrder == VitalSurgeryOrder.HeadFirst
-                ? new[] { EBodyPart.Head, EBodyPart.Chest }
-                : new[] { EBodyPart.Chest, EBodyPart.Head };
-
-            void AppendVitals(bool prepend)
+            if (!canHealHead &&
+                !canHealThorax &&
+                (treatableNonVitalOrdinals == null || treatableNonVitalOrdinals.Length == 0))
             {
-                int insertAt = 0;
-                for (int i = 0; i < orderedVitals.Length; i++)
+                return;
+            }
+
+            int[]? existingOrdinals = null;
+            if (result != null && result.Count > 0)
+            {
+                int existingCount = result.Count;
+                existingOrdinals = new int[existingCount];
+                for (int i = 0; i < existingCount; i++)
                 {
-                    EBodyPart vitalPart = orderedVitals[i];
-                    if (!HealthContext.TryResolveVitalSurgeryTarget(ahc, meds, vitalPart, options, out _))
-                    {
-                        continue;
-                    }
+                    existingOrdinals[i] = (int)result[i];
+                }
+            }
 
-                    targetList ??= new Il2CppSystem.Collections.Generic.List<EBodyPart>();
-                    if (!targetList.Contains(vitalPart))
-                    {
-                        if (prepend)
-                        {
-                            targetList.Insert(insertAt++, vitalPart);
-                        }
-                        else
-                        {
-                            targetList.Add(vitalPart);
-                        }
+            int[] ordered = VitalSurgeryPolicy.BuildLimbSelectorOrder(
+                existingOrdinals,
+                canHealHead,
+                canHealThorax,
+                isStimulator,
+                treatableNonVitalOrdinals,
+                options);
+            if (ordered.Length == 0)
+            {
+                return;
+            }
 
-                        addedAny = true;
+            bool changed = result == null || result.Count != ordered.Length;
+            if (!changed && result != null)
+            {
+                for (int i = 0; i < ordered.Length; i++)
+                {
+                    if ((int)result[i] != ordered[i])
+                    {
+                        changed = true;
+                        break;
                     }
                 }
             }
 
-            void AppendStimLimbs()
+            if (!changed)
             {
-                EBodyPart[] limbs = HealthContext.GetTreatableNonVitalLimbs(ahc, meds);
-                for (int i = 0; i < limbs.Length; i++)
-                {
-                    EBodyPart limbPart = limbs[i];
-                    targetList ??= new Il2CppSystem.Collections.Generic.List<EBodyPart>();
-                    if (!targetList.Contains(limbPart))
-                    {
-                        targetList.Add(limbPart);
-                        addedAny = true;
-                    }
-                }
+                return;
             }
 
-            if (isStimulator && !options.PrioritizeVitalsOverLimbs)
+            result ??= new Il2CppSystem.Collections.Generic.List<EBodyPart>(ordered.Length);
+            result.Clear();
+            for (int i = 0; i < ordered.Length; i++)
             {
-                AppendStimLimbs();
-                AppendVitals(prepend: false);
-            }
-            else
-            {
-                AppendVitals(prepend: options.PrioritizeVitalsOverLimbs);
-                if (isStimulator)
-                {
-                    AppendStimLimbs();
-                }
+                result.Add((EBodyPart)ordered[i]);
             }
 
-            result = targetList;
-            if (addedAny && result != null && result.Count > 0)
-            {
-                __result = true;
-            }
+            __result = true;
         }
         catch (Exception ex)
         {
@@ -392,6 +385,26 @@ internal static class PlayerSetQuickSlotItemPatch
     new[] { typeof(Item), typeof(OneAndList<EBodyPart>), typeof(Il2CppSystem.Nullable<float>) })]
 internal static class PlayerHealthControllerApplyItemPatch
 {
+    private static readonly Action<Result<IMedsController>> NoopMedsAction = static _ => { };
+    private static Callback<IMedsController>? _cachedNoopCallback;
+
+    internal static void ResetCachedDelegates()
+    {
+        _cachedNoopCallback = null;
+    }
+
+    private static Callback<IMedsController>? GetNoopCallback()
+    {
+        Callback<IMedsController>? callback = _cachedNoopCallback;
+        if (callback == null || callback.WasCollected)
+        {
+            callback = DelegateSupport.ConvertDelegate<Callback<IMedsController>>(NoopMedsAction);
+            _cachedNoopCallback = callback;
+        }
+
+        return callback;
+    }
+
     [HarmonyPrefix]
     public static bool Prefix(
         PlayerHealthController? __instance,
@@ -472,9 +485,7 @@ internal static class PlayerHealthControllerApplyItemPatch
             }
 
             int animVariant = item.GetRandomAnimationVariant();
-            Callback<IMedsController>? noopCallback =
-                DelegateSupport.ConvertDelegate<Callback<IMedsController>>(
-                    new Action<Result<IMedsController>>(_ => { }));
+            Callback<IMedsController>? noopCallback = GetNoopCallback();
             if (noopCallback == null)
             {
                 return true;
@@ -605,7 +616,7 @@ internal static class MedsInHandsOperationHaveToContinuePatch
             bool healsBodyPartHp = medKit != null && medKit.HpResourceRate > 0f;
 
             bool hasNextBodyPart = false;
-            int nextPartOrdinal = -1;
+            int nextPartOrdinal = VitalSurgeryPolicy.InvalidBodyPartOrdinal;
             bool nextPartDestroyed = false;
             bool nextPartCanApplyVanilla = false;
 

@@ -8,12 +8,29 @@ namespace VitalSurgery.Core;
 /// </summary>
 public static class VitalSurgeryPolicy
 {
-    // Matches EFT's EBodyPart enum ordinals (Head = 0, Chest = 1).
-    private const int HeadOrdinal = 0;
-    private const int ThoraxOrdinal = 1;
+    // Matches EFT's EBodyPart enum ordinals.
+    public const int InvalidBodyPartOrdinal = -1;
+    public const int HeadOrdinal = 0;
+    public const int ThoraxOrdinal = 1;
+    public const int StomachOrdinal = 2;
+    public const int LeftArmOrdinal = 3;
+    public const int RightArmOrdinal = 4;
+    public const int LeftLegOrdinal = 5;
+    public const int RightLegOrdinal = 6;
+
+    // Vanilla EFT MedEffect minor missing-HP (< 10 HP) +20% speed bonus constants.
+    private const float MinorMissingHpThreshold = 10f;
+    private const float MinorMissingHpSpeedBonus = 0.2f;
 
     // Matches vanilla CMS/Surv12 non-vital surgical priority: Stomach, RightLeg, LeftLeg, RightArm, LeftArm.
-    private static readonly int[] DefaultNonVitalLimbOrder = { 2, 6, 5, 4, 3 };
+    public static IReadOnlyList<int> DefaultNonVitalLimbOrder { get; } = Array.AsReadOnly(new[]
+    {
+        StomachOrdinal,
+        RightLegOrdinal,
+        LeftLegOrdinal,
+        RightArmOrdinal,
+        LeftArmOrdinal
+    });
 
     public static bool TryMapVitalBodyPart(int bodyPartEnumValue, out VitalBodyPart vitalPart)
     {
@@ -69,15 +86,55 @@ public static class VitalSurgeryPolicy
     }
 
     /// <summary>
-    /// Checks whether a surgical item can afford restoring a destroyed part, matching vanilla
-    /// UpdateCache semantics: non-empty kits with a zero-cost DestroyedPart entry remain usable
-    /// even if prior effects consumed the remaining HP pool.
+    /// Computes surgical MedEffect duration matching vanilla EFT formulas:
+    /// applies the +20% minor missing-HP (&lt; 10 HP) speed bonus and, when treating a destroyed
+    /// part with an item affecting DestroyedPart, divides by (1 + surgerySpeedBonus).
+    /// Guards against non-finite inputs and invalid divisors (surgerySpeedBonus &lt;= -1f).
+    /// </summary>
+    public static float ComputeSurgicalUseTime(
+        float baseUseTime,
+        float currentHealth,
+        float maxHealth,
+        bool isBodyPartDestroyed,
+        bool affectsDestroyedPart,
+        float surgerySpeedBonus)
+    {
+        if (float.IsNaN(baseUseTime) || float.IsInfinity(baseUseTime) || baseUseTime <= 0f)
+        {
+            return 0f;
+        }
+
+        float speedFactor = 1f;
+        if (!float.IsNaN(currentHealth) &&
+            !float.IsInfinity(currentHealth) &&
+            !float.IsNaN(maxHealth) &&
+            !float.IsInfinity(maxHealth) &&
+            maxHealth - currentHealth < MinorMissingHpThreshold)
+        {
+            speedFactor += MinorMissingHpSpeedBonus;
+        }
+
+        float useTime = baseUseTime / speedFactor;
+        if (isBodyPartDestroyed && affectsDestroyedPart)
+        {
+            float speedDivisor = 1f + surgerySpeedBonus;
+            if (!float.IsNaN(speedDivisor) && !float.IsInfinity(speedDivisor) && speedDivisor > 0f)
+            {
+                useTime /= speedDivisor;
+            }
+        }
+
+        return useTime;
+    }
+
+    /// <summary>
+    /// Checks whether a surgical item can afford restoring a destroyed part given its current
+    /// MedKit HP resource, spec cost, and optional resource usage multiplier.
     /// </summary>
     public static bool CanAffordDestroyedPart(
         bool hasDestroyedPartSpec,
         bool hasMedKit,
-        float initialKitResource,
-        float remainingResource,
+        float kitResource,
         float specCost,
         float resourceUsageMultiplier = 1f)
     {
@@ -91,44 +148,13 @@ public static class VitalSurgeryPolicy
             return true;
         }
 
-        if (float.IsNaN(initialKitResource) || float.IsInfinity(initialKitResource) || initialKitResource <= 0f)
-        {
-            return false;
-        }
-
-        if (float.IsNaN(remainingResource) || float.IsInfinity(remainingResource) || remainingResource < 0f)
+        if (float.IsNaN(kitResource) || float.IsInfinity(kitResource) || kitResource <= 0f)
         {
             return false;
         }
 
         float effectiveCost = ScaleCost(specCost, resourceUsageMultiplier);
-        return remainingResource >= effectiveCost;
-    }
-
-    public static float ComputeRemainingResource(
-        float initialResource,
-        IEnumerable<float>? existingEffectCosts,
-        float resourceUsageMultiplier = 1f)
-    {
-        if (float.IsNaN(initialResource) || float.IsInfinity(initialResource) || initialResource <= 0f)
-        {
-            return 0f;
-        }
-
-        float remaining = initialResource;
-        if (existingEffectCosts != null)
-        {
-            foreach (float cost in existingEffectCosts)
-            {
-                remaining -= ScaleCost(cost, resourceUsageMultiplier);
-                if (remaining <= 0f)
-                {
-                    return 0f;
-                }
-            }
-        }
-
-        return remaining;
+        return kitResource >= effectiveCost;
     }
 
     /// <summary>
@@ -268,6 +294,140 @@ public static class VitalSurgeryPolicy
     }
 
     /// <summary>
+    /// Builds the deduplicated body-part ordinal order for the hold-hotbar limb selector wheel,
+    /// combining any existing vanilla entries, eligible enabled vital parts (in options.VitalOrder),
+    /// and—for surgical stimulators only—treatable non-vital limbs according to
+    /// options.PrioritizeVitalsOverLimbs.
+    /// </summary>
+    public static int[] BuildLimbSelectorOrder(
+        IReadOnlyList<int>? existingOrdinals,
+        bool canHealHead,
+        bool canHealThorax,
+        bool isStimulator,
+        IReadOnlyList<int>? treatableNonVitalOrdinals,
+        VitalSurgeryOptions options)
+    {
+        bool includeHead = canHealHead && options.AllowHeadSurgery;
+        bool includeThorax = canHealThorax && options.AllowThoraxSurgery;
+
+        int existingCount = existingOrdinals?.Count ?? 0;
+        int stimLimbCount = isStimulator && treatableNonVitalOrdinals != null
+            ? treatableNonVitalOrdinals.Count
+            : 0;
+        int maxCount = existingCount + stimLimbCount + (includeHead ? 1 : 0) + (includeThorax ? 1 : 0);
+        if (maxCount == 0)
+        {
+            return Array.Empty<int>();
+        }
+
+        int[] buffer = new int[maxCount];
+        int count = 0;
+
+        void AddUnique(int ordinal)
+        {
+            if (ordinal == InvalidBodyPartOrdinal)
+            {
+                return;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (buffer[i] == ordinal)
+                {
+                    return;
+                }
+            }
+
+            buffer[count++] = ordinal;
+        }
+
+        void AddVitals()
+        {
+            if (options.VitalOrder == VitalSurgeryOrder.HeadFirst)
+            {
+                if (includeHead)
+                {
+                    AddUnique(HeadOrdinal);
+                }
+
+                if (includeThorax)
+                {
+                    AddUnique(ThoraxOrdinal);
+                }
+            }
+            else
+            {
+                if (includeThorax)
+                {
+                    AddUnique(ThoraxOrdinal);
+                }
+
+                if (includeHead)
+                {
+                    AddUnique(HeadOrdinal);
+                }
+            }
+        }
+
+        void AddExisting()
+        {
+            if (existingOrdinals == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < existingOrdinals.Count; i++)
+            {
+                AddUnique(existingOrdinals[i]);
+            }
+        }
+
+        void AddStimLimbs()
+        {
+            if (!isStimulator || treatableNonVitalOrdinals == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < treatableNonVitalOrdinals.Count; i++)
+            {
+                int ordinal = treatableNonVitalOrdinals[i];
+                if (!TryMapVitalBodyPart(ordinal, out _))
+                {
+                    AddUnique(ordinal);
+                }
+            }
+        }
+
+        if (options.PrioritizeVitalsOverLimbs)
+        {
+            AddVitals();
+            AddExisting();
+            AddStimLimbs();
+        }
+        else
+        {
+            AddExisting();
+            AddStimLimbs();
+            AddVitals();
+        }
+
+        if (count == 0)
+        {
+            return Array.Empty<int>();
+        }
+
+        if (count == buffer.Length)
+        {
+            return buffer;
+        }
+
+        int[] result = new int[count];
+        Array.Copy(buffer, result, count);
+        return result;
+    }
+
+    /// <summary>
     /// Chooses the highest-priority treatable non-vital limb ordinal (Stomach, legs, arms),
     /// honoring any explicit non-vital BodyPartPriority first and falling back to vanilla
     /// surgical limb order (Stomach, RightLeg, LeftLeg, RightArm, LeftArm).
@@ -277,7 +437,7 @@ public static class VitalSurgeryPolicy
         int[]? treatableNonVitalOrdinals,
         out int selectedOrdinal)
     {
-        selectedOrdinal = -1;
+        selectedOrdinal = InvalidBodyPartOrdinal;
         if (treatableNonVitalOrdinals == null || treatableNonVitalOrdinals.Length == 0)
         {
             return false;
@@ -297,7 +457,7 @@ public static class VitalSurgeryPolicy
             }
         }
 
-        for (int i = 0; i < DefaultNonVitalLimbOrder.Length; i++)
+        for (int i = 0; i < DefaultNonVitalLimbOrder.Count; i++)
         {
             int candidate = DefaultNonVitalLimbOrder[i];
             if (Array.IndexOf(treatableNonVitalOrdinals, candidate) >= 0)
@@ -347,7 +507,7 @@ public static class VitalSurgeryPolicy
             return true;
         }
 
-        selectedOrdinal = -1;
+        selectedOrdinal = InvalidBodyPartOrdinal;
         return false;
     }
 

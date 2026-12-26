@@ -5,7 +5,7 @@
 .DESCRIPTION
     Supports local Forge-compliant packaging (-PackageOnly) and verified GitHub Release publishing:
     1. Selects target track via -Target (Spt50 default, or Spt41).
-    2. Verifies SemVer, Forge Mod::GUID_REGEX, PluginInfo.cs, Directory.Build.props (Spt50), README.md, and CHANGELOG.md version parity.
+    2. Verifies SemVer, Forge Mod::GUID_REGEX, PluginInfo.cs, VitalSurgery.Spt41.csproj (Spt41) / Directory.Build.props (Spt50), README.md, and CHANGELOG.md version parity.
     3. Runs Release build and unit tests (unless -SkipTests is passed), stamping matching PE metadata for the selected track.
     4. Verifies compiled DLL PE metadata (AssemblyVersion, FileVersion, ProductVersion) for the plugin DLL and VitalSurgery.Core.dll.
     5. Creates and re-verifies an ordinally sorted deterministic POSIX-path VitalSurgery-<Version>.zip archive.
@@ -34,8 +34,9 @@ $pluginTfm = if ($isSpt41) { "netstandard2.1" } else { "net10.0" }
 $pluginDllName = "$pluginProjectName.dll"
 
 $propsPath = [System.IO.Path]::Combine($repoRoot, "Directory.Build.props")
+$pluginProjectPath = [System.IO.Path]::Combine($repoRoot, "src", $pluginProjectName, "$pluginProjectName.csproj")
 $pluginInfoPath = [System.IO.Path]::Combine($repoRoot, "src", $pluginProjectName, "PluginInfo.cs")
-$slnPath = [System.IO.Path]::Combine($repoRoot, "VitalSurgery.sln")
+$testProjectPath = [System.IO.Path]::Combine($repoRoot, "tests", "VitalSurgery.Core.Tests", "VitalSurgery.Core.Tests.csproj")
 $readmePath = [System.IO.Path]::Combine($repoRoot, "README.md")
 $changelogPath = [System.IO.Path]::Combine($repoRoot, "CHANGELOG.md")
 $licensePath = [System.IO.Path]::Combine($repoRoot, "LICENSE")
@@ -45,7 +46,7 @@ $buildOutDir = [System.IO.Path]::Combine($repoRoot, "src", $pluginProjectName, "
 $semverPattern = '^(\d+\.\d+\.\d+)$'
 $forgeGuidPattern = '^[a-z0-9-]+(\.[a-z0-9-]+)*$'
 
-foreach ($requiredPath in @($propsPath, $pluginInfoPath, $slnPath, $readmePath, $changelogPath, $licensePath, $bugReportTemplatePath)) {
+foreach ($requiredPath in @($propsPath, $pluginProjectPath, $pluginInfoPath, $testProjectPath, $readmePath, $changelogPath, $licensePath, $bugReportTemplatePath)) {
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "Required file not found: '$requiredPath'"
     }
@@ -68,22 +69,24 @@ if ($version -notmatch $semverPattern) {
     throw "Invalid PluginInfo.Version '$version' in '$pluginInfoPath' (expected bare SemVer X.Y.Z for Forge compatibility)."
 }
 
+$versionPropsSourcePath = if ($isSpt41) { $pluginProjectPath } else { $propsPath }
+$versionPropsSourceLabel = if ($isSpt41) { "$pluginProjectName.csproj" } else { "Directory.Build.props" }
+[xml]$versionPropsXml = [System.IO.File]::ReadAllText($versionPropsSourcePath, [System.Text.Encoding]::UTF8)
+$propsVersion = ([string]($versionPropsXml.Project.PropertyGroup.Version | Select-Object -First 1)).Trim()
+$assemblyVersion = ([string]($versionPropsXml.Project.PropertyGroup.AssemblyVersion | Select-Object -First 1)).Trim()
+$fileVersion = ([string]($versionPropsXml.Project.PropertyGroup.FileVersion | Select-Object -First 1)).Trim()
+
+if ($propsVersion -ne $version) {
+    throw "PluginInfo.Version '$version' does not match $versionPropsSourceLabel <Version> '$propsVersion'."
+}
+if ($assemblyVersion -ne "$version.0") {
+    throw "<AssemblyVersion> '$assemblyVersion' must equal '$version.0' in $versionPropsSourceLabel."
+}
+if ($fileVersion -ne "$version.0") {
+    throw "<FileVersion> '$fileVersion' must equal '$version.0' in $versionPropsSourceLabel."
+}
+
 if (-not $isSpt41) {
-    [xml]$propsXml = [System.IO.File]::ReadAllText($propsPath, [System.Text.Encoding]::UTF8)
-    $propsVersion = ($propsXml.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
-    $assemblyVersion = ($propsXml.Project.PropertyGroup.AssemblyVersion | Select-Object -First 1).Trim()
-    $fileVersion = ($propsXml.Project.PropertyGroup.FileVersion | Select-Object -First 1).Trim()
-
-    if ($propsVersion -ne $version) {
-        throw "PluginInfo.Version '$version' does not match Directory.Build.props <Version> '$propsVersion'."
-    }
-    if ($assemblyVersion -ne "$version.0") {
-        throw "<AssemblyVersion> '$assemblyVersion' must equal '$version.0' in Directory.Build.props."
-    }
-    if ($fileVersion -ne "$version.0") {
-        throw "<FileVersion> '$fileVersion' must equal '$version.0' in Directory.Build.props."
-    }
-
     $bugReportText = [System.IO.File]::ReadAllText($bugReportTemplatePath, [System.Text.Encoding]::UTF8)
     $bugVerMatch = [regex]::Match($bugReportText, '(?ms)^\s*id:\s*mod-version\s*\r?\n(?:(?!^\s*-\s*type:).)*?^\s*placeholder:\s*"([^"]+)"')
     if (-not $bugVerMatch.Success -or $bugVerMatch.Groups[1].Value.Trim() -ne $version) {
@@ -122,16 +125,16 @@ if ($effectiveTag -ne "v$version" -and $effectiveTag -ne $version) {
 
 Write-Host "Validated Vital Surgery v$version ($Target, GUID: $modGuid)."
 
-# 2. Build & test (stamp track version onto PE metadata so Core + Plugin match the archive version)
-Write-Host "Building VitalSurgery.sln (Release, Version=$version)..."
-& dotnet build $slnPath -c Release --nologo "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0"
+# 2. Build target track & run Core tests (stamp track version onto PE metadata before PE verification)
+Write-Host "Building $pluginProjectName.csproj (Release, Version=$version)..."
+& dotnet build $pluginProjectPath -c Release --nologo "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0"
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet build failed with exit code $LASTEXITCODE."
 }
 
 if (-not $SkipTests) {
-    Write-Host "Running unit tests (Release)..."
-    & dotnet test $slnPath -c Release --no-build --nologo
+    Write-Host "Running VitalSurgery.Core.Tests (Release, Version=$version)..."
+    & dotnet test $testProjectPath -c Release --nologo "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0"
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet test failed with exit code $LASTEXITCODE."
     }

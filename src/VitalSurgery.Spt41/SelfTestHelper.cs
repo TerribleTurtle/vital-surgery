@@ -11,15 +11,11 @@ using UnityEngine;
 namespace VitalSurgery.Spt41;
 
 /// <summary>
-/// In-raid F12 Advanced self-test actions and throttled verbose diagnostic logging.
-/// Has zero gameplay effect unless the player explicitly clicks an Advanced button or enables verbose logging.
+/// In-raid F12 Advanced self-test actions.
+/// Has zero gameplay effect unless the player explicitly clicks an Advanced button.
 /// </summary>
 internal static class SelfTestHelper
 {
-    private const float VerboseThrottleSeconds = 2.0f;
-
-    private static readonly Dictionary<string, float> LastVerboseLogTimes = new(StringComparer.Ordinal);
-
     private static bool _changeHealthResolved;
     private static MethodInfo? _changeHealthMethod;
     private static Type? _damageInfoType;
@@ -28,6 +24,17 @@ internal static class SelfTestHelper
     private static string _lastPlayerStatus = string.Empty;
     private static string _lastAiStatus = string.Empty;
     private static WeakReference<ActiveHealthController>? _lastRaidController;
+
+    public static void ResetAllState()
+    {
+        _lastPlayerStatus = string.Empty;
+        _lastAiStatus = string.Empty;
+        _lastRaidController = null;
+        _changeHealthResolved = false;
+        _changeHealthMethod = null;
+        _damageInfoType = null;
+        _damageInfoTypeField = null;
+    }
 
     public static void DrawPlayerBleedBlackButtons(ConfigEntryBase entry)
     {
@@ -142,39 +149,6 @@ internal static class SelfTestHelper
                 GUILayout.EndVertical();
             }
         }
-    }
-
-    public static bool IsVerboseLoggingEnabled()
-    {
-        return VitalSurgeryPlugin.PluginConfig?.VerboseDiagnosticLogging.Value == true;
-    }
-
-    public static void LogVerbose(string message)
-    {
-        if (!IsVerboseLoggingEnabled())
-        {
-            return;
-        }
-
-        VitalSurgeryPlugin.Log?.LogInfo($"[Verbose] {message}");
-    }
-
-    public static void LogVerboseThrottled(string throttleKey, string message)
-    {
-        if (!IsVerboseLoggingEnabled())
-        {
-            return;
-        }
-
-        float now = Time.realtimeSinceStartup;
-        if (LastVerboseLogTimes.TryGetValue(throttleKey, out float lastTime) &&
-            now - lastTime < VerboseThrottleSeconds)
-        {
-            return;
-        }
-
-        LastVerboseLogTimes[throttleKey] = now;
-        VitalSurgeryPlugin.Log?.LogInfo($"[Verbose] {message}");
     }
 
     private static void ResetStaleStatusIfRaidChanged(ActiveHealthController? currentController)

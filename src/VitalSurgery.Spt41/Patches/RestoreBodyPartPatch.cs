@@ -4,6 +4,7 @@ using EFT;
 using EFT.HealthSystem;
 using HarmonyLib;
 using VitalSurgery.Core;
+using VitalSurgery.Shared;
 
 namespace VitalSurgery.Spt41.Patches;
 
@@ -26,8 +27,8 @@ internal static class RestoreBodyPartPatch
         }
 
         VitalSurgeryConfig? config = VitalSurgeryPlugin.PluginConfig;
-        HealthReflection? reflection = VitalSurgeryPlugin.Reflection;
-        if (config == null || reflection == null)
+        HealthBindings? bindings = VitalSurgeryPlugin.Bindings;
+        if (config == null || bindings == null)
         {
             return true;
         }
@@ -35,9 +36,9 @@ internal static class RestoreBodyPartPatch
         VitalSurgeryOptions options = config.ToOptions();
         if (!VitalSurgeryPolicy.IsVitalSurgeryEnabled(vitalPart, options))
         {
-            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            if (DiagnosticLog.IsVerboseEnabled())
             {
-                SelfTestHelper.LogVerbose($"RestoreBodyPart skipped: {bodyPart} surgery is disabled in config.");
+                DiagnosticLog.LogVerbose($"RestoreBodyPart skipped: {bodyPart} surgery is disabled in config.");
             }
 
             return true;
@@ -48,11 +49,11 @@ internal static class RestoreBodyPartPatch
         try
         {
             // Keep AI bots (including ScavRegeneration ticks and BotMedecine) on the vanilla path.
-            if (reflection.IsAiController(__instance))
+            if (HealthContext.IsAiController(__instance))
             {
-                if (SelfTestHelper.IsVerboseLoggingEnabled())
+                if (DiagnosticLog.IsVerboseEnabled())
                 {
-                    SelfTestHelper.LogVerboseThrottled(
+                    DiagnosticLog.LogVerboseThrottled(
                         $"Restore:AI:{bodyPart}",
                         $"AI skip in RestoreBodyPart: bodyPart={bodyPart}, healthPenalty={healthPenalty:0.###} (left on vanilla path).");
                 }
@@ -60,7 +61,7 @@ internal static class RestoreBodyPartPatch
                 return true;
             }
 
-            if (reflection.BaseBodyStateDictField.GetValue(__instance) is not IDictionary bodyStates ||
+            if (bindings.Health.BaseBodyStateDictField.GetValue(__instance) is not IDictionary bodyStates ||
                 !bodyStates.Contains(bodyPart))
             {
                 return true;
@@ -72,24 +73,24 @@ internal static class RestoreBodyPartPatch
                 return true;
             }
 
-            bool isDestroyed = (bool)reflection.BodyPartStateIsDestroyedField.GetValue(bodyPartState);
+            bool isDestroyed = (bool)bindings.Health.BodyPartStateIsDestroyedField.GetValue(bodyPartState);
             if (!isDestroyed)
             {
-                if (SelfTestHelper.IsVerboseLoggingEnabled())
+                if (DiagnosticLog.IsVerboseEnabled())
                 {
-                    SelfTestHelper.LogVerbose($"RestoreBodyPart skipped: {bodyPart} is not destroyed.");
+                    DiagnosticLog.LogVerbose($"RestoreBodyPart skipped: {bodyPart} is not destroyed.");
                 }
 
                 __result = false;
                 return false;
             }
 
-            if (reflection.BodyPartStateHealthField.GetValue(bodyPartState) is not HealthValue previousHealth)
+            if (bindings.Health.BodyPartStateHealthField.GetValue(bodyPartState) is not HealthValue previousHealth)
             {
                 return true;
             }
 
-            float surgerySkillReducePenalty = reflection.GetSurgeryReducePenalty(__instance);
+            float surgerySkillReducePenalty = HealthContext.GetSurgeryReducePenalty(__instance);
 
             float restoredMax = VitalSurgeryPolicy.ComputeRestoredMaxHealth(
                 previousHealth.Maximum,
@@ -98,21 +99,21 @@ internal static class RestoreBodyPartPatch
                 options.ApplyMaxHpPenalty);
 
             // Clear IsDestroyed before raising events to prevent re-entrant loops in batch-surgery mods.
-            reflection.BodyPartStateIsDestroyedField.SetValue(bodyPartState, false);
-            reflection.BodyPartStateHealthField.SetValue(bodyPartState, new HealthValue(1f, restoredMax));
+            bindings.Health.BodyPartStateIsDestroyedField.SetValue(bodyPartState, false);
+            bindings.Health.BodyPartStateHealthField.SetValue(bodyPartState, new HealthValue(1f, restoredMax));
             stateCommitted = true;
 
-            reflection.NetworkSyncDestroyedBodyPartMethod.Invoke(__instance, new object[] { bodyPart, EDamageType.Medicine });
-            reflection.NetworkSyncBodyHealthMethod.Invoke(__instance, new object[] { bodyPart });
+            bindings.Health.NetworkSyncDestroyedBodyPartMethod.Invoke(__instance, new object[] { bodyPart, EDamageType.Medicine });
+            bindings.Health.NetworkSyncBodyHealthMethod.Invoke(__instance, new object[] { bodyPart });
 
-            if (reflection.BodyPartRestoredEventField.GetValue(__instance) is Action<EBodyPart, ValueStruct> restoredEvent)
+            if (bindings.Health.BodyPartRestoredEventField.GetValue(__instance) is Action<EBodyPart, ValueStruct> restoredEvent)
             {
                 restoredEvent.Invoke(bodyPart, previousHealth.CurrentAndMaximum);
             }
 
-            if (SelfTestHelper.IsVerboseLoggingEnabled())
+            if (DiagnosticLog.IsVerboseEnabled())
             {
-                SelfTestHelper.LogVerbose(
+                DiagnosticLog.LogVerbose(
                     $"RestoreBodyPart restored {bodyPart}: previousMax={previousHealth.Maximum:0.##}, " +
                     $"restoredMax={restoredMax:0.##}, kitRetention={healthPenalty:0.###}, " +
                     $"surgerySkillReduce={surgerySkillReducePenalty:0.###}, applyMaxHpPenalty={options.ApplyMaxHpPenalty}.");

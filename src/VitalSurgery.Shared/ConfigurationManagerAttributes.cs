@@ -1,7 +1,7 @@
 using System;
 using BepInEx.Configuration;
 
-namespace VitalSurgery.Spt41;
+namespace VitalSurgery.Shared;
 
 /// <summary>
 /// Attribute tag inspected via reflection (type name and public fields) by BepInEx ConfigurationManager.

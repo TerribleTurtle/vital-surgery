@@ -68,24 +68,24 @@ internal static class QuickUsePatches
                 }
             }
 
-            int[] ordered = VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            int[] parts = VitalSurgeryPolicy.BuildLimbSelectorParts(
                 existingOrdinals,
                 canHealHead,
                 canHealThorax,
                 isStimulator,
                 treatableNonVitalOrdinals,
                 options);
-            if (ordered.Length == 0)
+            if (parts.Length == 0)
             {
                 return;
             }
 
-            bool changed = result == null || result.Count != ordered.Length;
+            bool changed = result == null || result.Count != parts.Length;
             if (!changed && result != null)
             {
-                for (int i = 0; i < ordered.Length; i++)
+                for (int i = 0; i < parts.Length; i++)
                 {
-                    if ((int)result[i] != ordered[i])
+                    if ((int)result[i] != parts[i])
                     {
                         changed = true;
                         break;
@@ -93,16 +93,19 @@ internal static class QuickUsePatches
                 }
             }
 
-            if (!changed)
+            if (!changed && __result)
             {
                 return;
             }
 
-            result ??= new List<EBodyPart>(ordered.Length);
-            result.Clear();
-            for (int i = 0; i < ordered.Length; i++)
+            if (changed)
             {
-                result.Add((EBodyPart)ordered[i]);
+                result ??= new List<EBodyPart>(parts.Length);
+                result.Clear();
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    result.Add((EBodyPart)parts[i]);
+                }
             }
 
             __result = true;

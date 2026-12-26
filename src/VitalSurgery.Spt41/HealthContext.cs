@@ -348,9 +348,16 @@ internal static class HealthContext
             return false;
         }
 
-        // Intentional SPT 4.1 vs SPT 5.0 difference: SPT 4.1's vanilla TryGetBodyPartToApply
-        // redirects Common -> Head only when StimulatorBuffs is non-empty, whereas SPT 5.0
-        // redirects both Stimulator subclasses and items with non-empty StimulatorBuffs.
+        // Match SPT 5.0 for all surgical Stimulator subclasses (even when StimulatorBuffs is
+        // empty) so multi-limb Common tie-breaks use DefaultNonVitalLimbOrder (Stomach -> Legs
+        // -> Arms) instead of vanilla enum ordinal order (LeftArm before RightLeg). Full-health
+        // blocks stay untouched because TrySelectCommonSurgicalTarget returns false when no
+        // vital or non-vital part is treatable, and explicit-part calls check CanApplyToBodyPart.
+        if (item is Stimulator)
+        {
+            return true;
+        }
+
         HealthEffectsComponent? healthEffects = item.GetItemComponent<HealthEffectsComponent>();
         return healthEffects != null && !string.IsNullOrEmpty(healthEffects.StimulatorBuffs);
     }

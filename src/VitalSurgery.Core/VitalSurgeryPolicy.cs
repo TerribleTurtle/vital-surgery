@@ -294,12 +294,13 @@ public static class VitalSurgeryPolicy
     }
 
     /// <summary>
-    /// Builds the deduplicated body-part ordinal order for the hold-hotbar limb selector wheel,
-    /// combining any existing vanilla entries, eligible enabled vital parts (in options.VitalOrder),
-    /// and—for surgical stimulators only—treatable non-vital limbs according to
-    /// options.PrioritizeVitalsOverLimbs.
+    /// Builds the deduplicated body-part ordinal set for EFT's hold-hotbar limb selector,
+    /// combining any existing vanilla entries, eligible enabled vital parts, and—for surgical
+    /// stimulators only—treatable non-vital limbs. EFT's HealingLimbSelector.Show renders its
+    /// fixed anatomical _views layout using membership (Contains) and relies on deduplicated
+    /// counts for _modalCount, so priority ordering is intentionally left to Common targeting.
     /// </summary>
-    public static int[] BuildLimbSelectorOrder(
+    public static int[] BuildLimbSelectorParts(
         IReadOnlyList<int>? existingOrdinals,
         bool canHealHead,
         bool canHealThorax,
@@ -341,54 +342,26 @@ public static class VitalSurgeryPolicy
             buffer[count++] = ordinal;
         }
 
-        void AddVitals()
+        if (existingOrdinals != null)
         {
-            if (options.VitalOrder == VitalSurgeryOrder.HeadFirst)
-            {
-                if (includeHead)
-                {
-                    AddUnique(HeadOrdinal);
-                }
-
-                if (includeThorax)
-                {
-                    AddUnique(ThoraxOrdinal);
-                }
-            }
-            else
-            {
-                if (includeThorax)
-                {
-                    AddUnique(ThoraxOrdinal);
-                }
-
-                if (includeHead)
-                {
-                    AddUnique(HeadOrdinal);
-                }
-            }
-        }
-
-        void AddExisting()
-        {
-            if (existingOrdinals == null)
-            {
-                return;
-            }
-
             for (int i = 0; i < existingOrdinals.Count; i++)
             {
                 AddUnique(existingOrdinals[i]);
             }
         }
 
-        void AddStimLimbs()
+        if (includeHead)
         {
-            if (!isStimulator || treatableNonVitalOrdinals == null)
-            {
-                return;
-            }
+            AddUnique(HeadOrdinal);
+        }
 
+        if (includeThorax)
+        {
+            AddUnique(ThoraxOrdinal);
+        }
+
+        if (isStimulator && treatableNonVitalOrdinals != null)
+        {
             for (int i = 0; i < treatableNonVitalOrdinals.Count; i++)
             {
                 int ordinal = treatableNonVitalOrdinals[i];
@@ -397,19 +370,6 @@ public static class VitalSurgeryPolicy
                     AddUnique(ordinal);
                 }
             }
-        }
-
-        if (options.PrioritizeVitalsOverLimbs)
-        {
-            AddVitals();
-            AddExisting();
-            AddStimLimbs();
-        }
-        else
-        {
-            AddExisting();
-            AddStimLimbs();
-            AddVitals();
         }
 
         if (count == 0)

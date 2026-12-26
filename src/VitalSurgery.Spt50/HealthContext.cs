@@ -336,9 +336,9 @@ internal static class HealthContext
             return false;
         }
 
-        // Intentional SPT 5.0 vs SPT 4.1 difference: SPT 5.0's vanilla TryGetBodyPartToApply
-        // redirects Common -> Head for both Stimulator subclasses and items with non-empty
-        // StimulatorBuffs, whereas SPT 4.1 only redirects when StimulatorBuffs is non-empty.
+        // SPT 5.0's vanilla TryGetBodyPartToApply redirects Common -> Head for both Stimulator
+        // subclasses and items with non-empty StimulatorBuffs; SPT 4.1 matches this check so
+        // surgical stimulators share identical non-vital limb tie-break priority on both tracks.
         if (item.TryCast<Stimulator>() != null)
         {
             return true;

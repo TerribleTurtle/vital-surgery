@@ -1,11 +1,11 @@
 <Project>
   <PropertyGroup>
-    <Version>2.0.2</Version>
-    <AssemblyVersion>2.0.2.0</AssemblyVersion>
-    <FileVersion>2.0.2.0</FileVersion>
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
     <Authors>TerribleTurtle</Authors>
     <Product>Vital Surgery</Product>
-    <Description>Allows surgical kits (CMS, Surv12) to restore blacked-out Head and Thorax body parts in SPT.</Description>
+    <Description>Allows surgical kits (CMS, Surv12) and surgical stimulators to restore blacked-out Head and Thorax body parts in SPT.</Description>
 
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

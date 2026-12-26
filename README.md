@@ -8,8 +8,8 @@ CMS and Surv12 non-vital limbs, normal stims, out-of-raid stash healing, and AI 
 
 | Your SPT Version | Release | Notes |
 | :--- | :--- | :--- |
-| SPT `5.0.x` | [`v2.0.2`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.2) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
-| SPT `4.1.x` | [`v1.0.2`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.2) | BepInEx 5, raid-tested on SPT 4.1.7 |
+| SPT `5.0.x` | [`v2.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.0) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
+| SPT `4.1.x` | [`v1.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0) | BepInEx 5, raid-tested on SPT 4.1.7 |
 
 ## What it does
 
@@ -21,6 +21,13 @@ When bleeding blacks out your Head or Thorax, you can stitch it back up with a C
 - Applies normal Surgery-skill max-HP loss by default (never dropping below `1` max HP), or turn that off in F12 to keep your old max HP.
 - On hotbar tap or right-click Use, fixes a blacked Thorax then Head (configurable to Head then Thorax) before limbs by default, or limbs first when `Prioritize Vitals Over Limbs` is off—consistently across CMS, Surv12, and surgical stimulators. It does not overwrite custom priority orders from other mods that already include Head and Thorax.
 - Uses Prefix and Postfix hooks only (no Harmony transpilers), so it plays nicely with other medical mods.
+
+## Companion synergy with Vital Stim
+
+`Vital Surgery` pairs cleanly with `Vital Stim` (`SURG`) whether you install `Vital Stim`'s full client + server package or run `Vital Stim` server-only:
+
+- **With `Vital Stim` (client + server, recommended):** `Vital Surgery` unlocks blacked Head and Thorax repair for `SURG`, unifies `Prioritize Vitals Over Limbs` and `Vital Surgery Order` across CMS, Surv12, and `SURG`, and combines vitals and non-vital limbs in the hold-hotbar limb wheel (`Vital Stim`'s low-priority client hooks defer cleanly). `Vital Stim`'s client plugin still lets you walk while injecting `SURG` into a blacked Head or Thorax (CMS, Surv12, leg-fracture splints, and AI bots stay stationary).
+- **With `Vital Stim` (server-only, without `BepInEx/plugins/VitalStim/`):** `Vital Surgery` automatically covers hold-hotbar limb selection, multi-use (`maxHpResource >= 2`) loop prevention, and SPT `4.1` buff-enabled limb targeting for `SURG`. The only feature omitted without `Vital Stim`'s client plugin is walking while injecting (injections remain stationary like a surgery kit).
 
 ## F12 settings
 
@@ -40,7 +47,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 
 ### SPT 5.0.x (BepInXDX / IL2CPP)
 
-1. Download `VitalSurgery-2.0.2.zip` from [GitHub Releases (`v2.0.2`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.0.2).
+1. Download `VitalSurgery-2.1.0.zip` from [GitHub Releases (`v2.1.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.0).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt50.dll`
    - `VitalSurgery.Core.dll`
@@ -49,7 +56,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 
 ### SPT 4.1.x (BepInEx 5)
 
-1. Download `VitalSurgery-1.0.2.zip` from [GitHub Releases (`v1.0.2`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.0.2).
+1. Download `VitalSurgery-1.1.0.zip` from [GitHub Releases (`v1.1.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt41.dll`
    - `VitalSurgery.Core.dll`

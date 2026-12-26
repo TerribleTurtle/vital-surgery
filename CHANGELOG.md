@@ -10,11 +10,11 @@ All notable changes to Vital Surgery are documented here.
 
 ### Added
 - Added the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) to choose whether a blacked Thorax or Head is repaired first when both are destroyed and enabled, without overriding explicit third-party `BodyPartPriority` vital orders.
-- Added treatable non-vital limbs to the hold-hotbar limb wheel (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) and aligned wheel ordering with `Prioritize Vitals Over Limbs` and `Vital Surgery Order`, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
+- Added treatable non-vital limbs to the hold-hotbar limb selector (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) with deduplicated membership across vitals and limbs in EFT's native anatomical selector layout, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
 
 ### Changed
 - Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
-- Documented companion synergy with `Vital Stim` (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection, multi-use loop prevention, and buff-enabled limb targeting if `Vital Stim` is run server-only).
+- Documented companion synergy with `Vital Stim` (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection, multi-use loop prevention, and limb targeting if `Vital Stim` is run server-only).
 
 ### Fixed
 - Intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, ensuring blacked limbs are restored cleanly instead of wasting charges on a healthy Head.
@@ -26,14 +26,14 @@ All notable changes to Vital Surgery are documented here.
 
 ### Added
 - Added the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) to choose whether a blacked Thorax or Head is repaired first when both are destroyed and enabled, without overriding explicit third-party `BodyPartPriority` vital orders.
-- Added treatable non-vital limbs to the hold-hotbar limb wheel (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) and aligned wheel ordering with `Prioritize Vitals Over Limbs` and `Vital Surgery Order`, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
+- Added treatable non-vital limbs to the hold-hotbar limb selector (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) with deduplicated membership across vitals and limbs in EFT's native anatomical selector layout, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
 
 ### Changed
 - Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
-- Documented companion synergy with `Vital Stim` (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection, multi-use loop prevention, and SPT `4.1` buff-enabled limb targeting if `Vital Stim` is run server-only).
+- Documented companion synergy with `Vital Stim` (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection, multi-use loop prevention, and SPT `4.1` limb targeting if `Vital Stim` is run server-only).
 
 ### Fixed
-- Intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, ensuring blacked limbs are restored cleanly even when `Vital Stim` runs server-only with `enableStimulatorBuffs: true`.
+- Intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head` and aligned buff-less (`enableStimulatorBuffs: false`) multi-limb tie-break priority (`Stomach -> Legs -> Arms`) with SPT `5.0` without altering SPT `4.1`'s full-health block.
 
 ## [2.0.2]
 

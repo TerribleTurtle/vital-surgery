@@ -232,17 +232,19 @@ public sealed class VitalSurgeryPolicyTests
     }
 
     [Fact]
-    public void BuildLimbSelectorOrder_OrdersVitalsAndLimbsForSurgicalKitsAndStimulators()
+    public void BuildLimbSelectorParts_IncludesVitalsAndStimulatorLimbsRegardlessOfPriorityOptions()
     {
         var thoraxFirstPrioritize = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: true, VitalSurgeryOrder.ThoraxFirst);
         var headFirstPrioritize = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: true, VitalSurgeryOrder.HeadFirst);
         var thoraxFirstLimbsFirst = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: false, VitalSurgeryOrder.ThoraxFirst);
         var headFirstLimbsFirst = new VitalSurgeryOptions(true, true, true, prioritizeVitalsOverLimbs: false, VitalSurgeryOrder.HeadFirst);
 
-        // Non-stim surgical kit: PrioritizeVitalsOverLimbs ON -> vitals prepended in VitalOrder; stim limbs ignored
+        // Non-stim surgical kit: preserves existing limbs + adds enabled vitals; ignores stim-only limb list
+        // and does not reorder by PrioritizeVitalsOverLimbs or VitalOrder (EFT renders fixed _views order).
+        int[] expectedKitParts = { 2, 6, 0, 1 };
         Assert.Equal(
-            new[] { 1, 0, 2, 6 },
-            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            expectedKitParts,
+            VitalSurgeryPolicy.BuildLimbSelectorParts(
                 existingOrdinals: new[] { 2, 6 },
                 canHealHead: true,
                 canHealThorax: true,
@@ -251,8 +253,8 @@ public sealed class VitalSurgeryPolicyTests
                 options: thoraxFirstPrioritize));
 
         Assert.Equal(
-            new[] { 0, 1, 2, 6 },
-            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            expectedKitParts,
+            VitalSurgeryPolicy.BuildLimbSelectorParts(
                 existingOrdinals: new[] { 2, 6 },
                 canHealHead: true,
                 canHealThorax: true,
@@ -260,10 +262,9 @@ public sealed class VitalSurgeryPolicyTests
                 treatableNonVitalOrdinals: new[] { 5, 3 },
                 options: headFirstPrioritize));
 
-        // Non-stim surgical kit: PrioritizeVitalsOverLimbs OFF -> existing limbs first, then vitals in VitalOrder
         Assert.Equal(
-            new[] { 2, 6, 1, 0 },
-            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            expectedKitParts,
+            VitalSurgeryPolicy.BuildLimbSelectorParts(
                 existingOrdinals: new[] { 2, 6 },
                 canHealHead: true,
                 canHealThorax: true,
@@ -271,10 +272,10 @@ public sealed class VitalSurgeryPolicyTests
                 treatableNonVitalOrdinals: null,
                 options: thoraxFirstLimbsFirst));
 
-        // Surgical stimulator: PrioritizeVitalsOverLimbs ON -> vitals then existing then treatable non-vital limbs
+        // Surgical stimulator: includes enabled vitals + treatable non-vital limbs regardless of priority options
         Assert.Equal(
-            new[] { 1, 0, 2, 5 },
-            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            new[] { 0, 1, 2, 5 },
+            VitalSurgeryPolicy.BuildLimbSelectorParts(
                 existingOrdinals: null,
                 canHealHead: true,
                 canHealThorax: true,
@@ -282,10 +283,9 @@ public sealed class VitalSurgeryPolicyTests
                 treatableNonVitalOrdinals: new[] { 2, 5 },
                 options: thoraxFirstPrioritize));
 
-        // Surgical stimulator: PrioritizeVitalsOverLimbs OFF -> existing then treatable non-vital limbs then vitals
         Assert.Equal(
-            new[] { 3, 2, 5, 0, 1 },
-            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            new[] { 3, 0, 1, 2, 5 },
+            VitalSurgeryPolicy.BuildLimbSelectorParts(
                 existingOrdinals: new[] { 3 },
                 canHealHead: true,
                 canHealThorax: true,
@@ -295,14 +295,14 @@ public sealed class VitalSurgeryPolicyTests
     }
 
     [Fact]
-    public void BuildLimbSelectorOrder_DeduplicatesExistingEntriesRespectsTogglesAndHandlesEmptyInputs()
+    public void BuildLimbSelectorParts_DeduplicatesExistingEntriesRespectsTogglesAndHandlesEmptyInputs()
     {
         var headDisabled = new VitalSurgeryOptions(allowHeadSurgery: false, allowThoraxSurgery: true, applyMaxHpPenalty: true, prioritizeVitalsOverLimbs: true);
 
         // Deduplicates vitals and limbs already in existing list, ignores invalid ordinals and smuggled vitals in stim list
         Assert.Equal(
-            new[] { 1, 2, 5 },
-            VitalSurgeryPolicy.BuildLimbSelectorOrder(
+            new[] { 2, 1, 5 },
+            VitalSurgeryPolicy.BuildLimbSelectorParts(
                 existingOrdinals: new[] { 2, 1, 2, VitalSurgeryPolicy.InvalidBodyPartOrdinal },
                 canHealHead: true,
                 canHealThorax: true,
@@ -311,7 +311,7 @@ public sealed class VitalSurgeryPolicyTests
                 options: headDisabled));
 
         // No eligible vitals and no existing or stim limbs -> empty array
-        Assert.Empty(VitalSurgeryPolicy.BuildLimbSelectorOrder(
+        Assert.Empty(VitalSurgeryPolicy.BuildLimbSelectorParts(
             existingOrdinals: null,
             canHealHead: false,
             canHealThorax: false,
@@ -319,7 +319,7 @@ public sealed class VitalSurgeryPolicyTests
             treatableNonVitalOrdinals: null,
             options: VitalSurgeryOptions.Default));
 
-        Assert.Empty(VitalSurgeryPolicy.BuildLimbSelectorOrder(
+        Assert.Empty(VitalSurgeryPolicy.BuildLimbSelectorParts(
             existingOrdinals: Array.Empty<int>(),
             canHealHead: false,
             canHealThorax: false,
@@ -628,6 +628,7 @@ public sealed class VitalSurgeryPolicyTests
 
     [Theory]
     [InlineData(new[] { 3, 5 }, null, true, 5)]                      // Default fallback prefers legs over arms (Stomach -> legs -> arms)
+    [InlineData(new[] { 3, 6 }, new int[0], true, 6)]                // Empty BodyPartPriority (e.g. surgical stim) prefers RightLeg over LeftArm
     [InlineData(new[] { 2, 3, 5 }, null, true, 2)]                   // Default fallback prefers Stomach first
     [InlineData(new[] { 3, 4 }, null, true, 4)]                      // RightArm before LeftArm (matches vanilla CMS priority)
     [InlineData(new[] { 3, 5 }, new[] { 3, 5 }, true, 3)]            // Explicit BodyPartPriority honored

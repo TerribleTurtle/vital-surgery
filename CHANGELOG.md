@@ -2,19 +2,38 @@
 
 All notable changes to Vital Surgery are documented here.
 
-## [Unreleased]
+## [2.1.0]
 
-> Applies to both SPT `5.0.x` (BepInXDX / IL2CPP) and SPT `4.1.x` (BepInEx 5)
+> SPT `5.0.x` (BepInXDX / IL2CPP) · No server mod needed
+> Extract `VitalSurgery-2.1.0.zip` into your SPT root folder so the files land in `BepInEx/plugins/VitalSurgery/`.
+> Still on SPT `4.1.x`? Use [`v1.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0).
 
 ### Added
 - Added the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) to choose whether a blacked Thorax or Head is repaired first when both are destroyed and enabled, without overriding explicit third-party `BodyPartPriority` vital orders.
-- Added treatable non-vital limbs to the hold-hotbar limb wheel (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) and aligned wheel vital ordering with `Prioritize Vitals Over Limbs` and `Vital Surgery Order`.
+- Added treatable non-vital limbs to the hold-hotbar limb wheel (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) and aligned wheel ordering with `Prioritize Vitals Over Limbs` and `Vital Surgery Order`, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
 
 ### Changed
 - Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
+- Documented companion synergy with `Vital Stim` (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection, multi-use loop prevention, and buff-enabled limb targeting if `Vital Stim` is run server-only).
 
 ### Fixed
-- Intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, ensuring blacked limbs are actually restored instead of wasting charges on a healthy Head.
+- Intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, ensuring blacked limbs are restored cleanly instead of wasting charges on a healthy Head.
+
+## [1.1.0]
+
+> SPT `4.1.x` (BepInEx 5) · No server mod needed
+> Extract `VitalSurgery-1.1.0.zip` into your SPT root folder so the files land in `BepInEx/plugins/VitalSurgery/`.
+
+### Added
+- Added the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) to choose whether a blacked Thorax or Head is repaired first when both are destroyed and enabled, without overriding explicit third-party `BodyPartPriority` vital orders.
+- Added treatable non-vital limbs to the hold-hotbar limb wheel (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) and aligned wheel ordering with `Prioritize Vitals Over Limbs` and `Vital Surgery Order`, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
+
+### Changed
+- Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
+- Documented companion synergy with `Vital Stim` (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection, multi-use loop prevention, and SPT `4.1` buff-enabled limb targeting if `Vital Stim` is run server-only).
+
+### Fixed
+- Intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, ensuring blacked limbs are restored cleanly even when `Vital Stim` runs server-only with `enableStimulatorBuffs: true`.
 
 ## [2.0.2]
 

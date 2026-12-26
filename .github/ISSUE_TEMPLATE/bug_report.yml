@@ -21,7 +21,7 @@ body:
     id: mod-version
     attributes:
       label: Vital Surgery Version
-      placeholder: "2.0.2"
+      placeholder: "2.1.0"
     validations:
       required: true
 
@@ -29,7 +29,7 @@ body:
     id: description
     attributes:
       label: What Happened & Steps to Reproduce
-      description: Which surgical kit (CMS or Surv12), body part (Head or Thorax), and interaction method (drag-and-drop, limb wheel, right-click Use, quick-slot tap) were you using? List any other medical or health mods installed.
+      description: Which surgical item (CMS, Surv12, or surgical stimulator such as Vital Stim), body part (Head or Thorax), and interaction method (drag-and-drop, limb wheel, right-click Use, quick-slot tap) were you using? List any other medical or health mods installed.
       placeholder: "e.g. Head was blacked out by bleeding, pressed quick-slot for CMS with Prioritize Vitals Over Limbs enabled..."
     validations:
       required: true

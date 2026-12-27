@@ -3,6 +3,7 @@ Fix a blacked-out Head or Thorax in raid instead of playing the rest of the matc
 `Vital Surgery` lets CMS kits, Surv12 kits, and modded surgical stimulators patch a destroyed Head or Thorax in SPT. Everything else (regular limbs, normal stims, out-of-raid stash healing, and AI bots) stays vanilla, with no server mod required.
 
 > Pick the release matching your SPT minor version under the Versions tab (`~5.0.0` for SPT `5.0.x` or `~4.1.0` for SPT `4.1.x`).
+
 {.is-info}
 
 ## At a Glance

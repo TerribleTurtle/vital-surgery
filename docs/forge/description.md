@@ -1,6 +1,6 @@
-Stitch up a blacked-out Head or Thorax in raid instead of playing the rest of the match one hit from death.
+Fix a blacked-out Head or Thorax in raid instead of playing the rest of the match one hit from death.
 
-`Vital Surgery` lets CMS kits, Surv12 kits, and modded surgical stimulators (including companion mod `Vital Stim`) restore destroyed Head and Thorax body parts in SPT. CMS and Surv12 non-vital limbs, normal stimulators, out-of-raid stash healing, and AI bots stay on the vanilla path, and no server mod is needed.
+`Vital Surgery` lets CMS kits, Surv12 kits, and modded surgical stimulators repair destroyed Head and Thorax body parts in SPT. CMS and Surv12 non-vital limbs, normal stimulators, out-of-raid stash healing, and AI bots stay on the vanilla path, and no server mod is needed.
 
 > Pick the release matching your SPT minor version under the Versions tab (`~5.0.0` for SPT `5.0.x` or `~4.1.0` for SPT `4.1.x`).
 {.is-info}
@@ -9,23 +9,22 @@ Stitch up a blacked-out Head or Thorax in raid instead of playing the rest of th
 
 | Category | Default (`F12` configurable) |
 | :--- | :--- |
-| Supported items | CMS, Surv12, and modded surgical stimulators such as `Vital Stim` (`SURG`); normal stims stay untouched |
-| Restored state | Restores a destroyed Head or Thorax at `1` HP so normal medkits and healing work again immediately |
-| Max-HP penalty | Applies normal Surgery-skill max-HP loss (never below `1` max HP), or toggle off to keep pre-surgery max HP |
+| Supported items | CMS, Surv12, and modded surgical stimulators; normal stims stay untouched |
+| Restored state | Restores a destroyed Head or Thorax at `1` HP so medkits and healing work again immediately |
+| Max-HP penalty | Applies standard Surgery-skill max-HP loss (never below `1` max HP), or toggle off to keep pre-surgery max HP |
 | Auto-target priority | Fixes Thorax then Head (`ThoraxFirst` default, or `HeadFirst`) before limbs on hotbar tap and right-click `Use`, or limbs first when toggled off |
 | Interaction paths | Works with Health-tab drag-and-drop, hold-hotbar limb wheel, right-click `Use`, and hotbar tap |
-| Companion pairing | Built to pair with `Vital Stim` (`v2.0.0+` for SPT `5.0.x`, `v1.0.0+` for SPT `4.1.x`) in client + server or server-only mode |
+| Scope & hooks | Client-only (no server mod); Prefix and Postfix hooks only, with zero Harmony transpilers |
 
 ## Details {.tabset}
 
-### Behavior & Pairing
+### Behavior & Compatibility
 
 - All surgical triggers work: Drag-and-drop onto a blacked Head or Thorax in the Health tab, hold a hotbar key to pick a part on the limb wheel, right-click `Use`, or tap a hotbar key.
-- Unified priority across items: On hotbar tap or right-click `Use`, `Vital Surgery` fixes a blacked Thorax then Head (configurable to Head then Thorax) before limbs by default, or limbs first when `Prioritize Vitals Over Limbs` is off, consistently across CMS, Surv12, and surgical stimulators. Custom priority orders from other mods that already include Head and Thorax are left intact.
-- Surgical stimulator support: Supports items inheriting from `Stimulator` with a `DestroyedPart` effect, optional buffs, empty `BodyPartPriority`, and single-use or multi-use charges, without affecting normal stims such as Propital, SJ6, or SJ12.
-- `Vital Stim` pairing (client + server, recommended): `Vital Surgery` unlocks blacked Head and Thorax repair for `SURG`, unifies `Prioritize Vitals Over Limbs` and `Vital Surgery Order` across CMS, Surv12, and `SURG`, and combines vitals and non-vital limbs in the hold-hotbar limb wheel (`Vital Stim`'s low-priority client hooks defer cleanly). `Vital Stim`'s client plugin still lets you walk while injecting `SURG` into a blacked Head or Thorax, while CMS, Surv12, leg-fracture splints, and AI bots stay stationary.
-- `Vital Stim` pairing (server-only, without `BepInEx/plugins/VitalStim/`): `Vital Surgery` automatically covers hold-hotbar limb selection, multi-use (`maxHpResource >= 2`) loop prevention, and SPT `4.1` limb targeting (with or without buffs) for `SURG`, leaving walking while injecting as the only feature exclusive to `BepInEx/plugins/VitalStim/`.
-- Safe boundaries and mod compatibility: Uses Prefix and Postfix hooks only (zero Harmony transpilers and zero generic health-controller patches). CMS and Surv12 non-vital limbs, out-of-raid stash healing, normal stims, and AI bots always stay on the vanilla path.
+- Consistent auto-target priority: On hotbar tap or right-click `Use`, `Vital Surgery` fixes a blacked Thorax then Head (or Head then Thorax) before limbs by default, or limbs first when `Prioritize Vitals Over Limbs` is off, across CMS, Surv12, and surgical stimulators. Custom priority orders from other mods that already include Head and Thorax are left untouched.
+- Surgical stimulator support: Supports `Stimulator` items with a `DestroyedPart` effect, optional buffs, empty `BodyPartPriority`, and single-use or multi-use charges, without affecting normal stims such as Propital, SJ6, or SJ12.
+- Using with `Vital Stim` (`v2.0.0+` on SPT `5.0.x`, `v1.0.0+` on SPT `4.1.x`): Standalone `Vital Surgery` uses vanilla CMS/Surv12 surgery times, stationary locks, and max-HP retention. If you also run `Vital Stim` (`SURG`) for faster `2`-second emergency surgery (at the cost of steeper max-HP loss and crash debuffs), `Vital Surgery` unlocks Head and Thorax repair for `SURG`, unifies priority settings across CMS, Surv12, and `SURG`, and shows vitals and limbs together in the hold-hotbar wheel (`Vital Stim`'s client hooks defer at low priority). With `Vital Stim`'s client plugin installed, walking while injecting stays active for `SURG` on Head and Thorax while CMS, Surv12, splints, and AI bots stay stationary; if `Vital Stim` runs server-only without `BepInEx/plugins/VitalStim/`, `Vital Surgery` still covers the limb wheel, multi-use loop prevention, and SPT `4.1` limb targeting for `SURG`, but `SURG` injections stay stationary.
+- Vanilla boundaries: Uses Prefix and Postfix hooks only (zero Harmony transpilers and zero generic health-controller patches). CMS and Surv12 non-vital limbs, out-of-raid stash healing, normal stims, and AI bots always stay on the vanilla path.
 
 ### Install & Compatibility
 

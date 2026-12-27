@@ -16,7 +16,7 @@ All notable changes to Vital Surgery are documented here.
 
 ### Changed
 - Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
-- Documented companion synergy with `Vital Stim` (`v2.0.0+`): walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection and multi-use loop prevention if `Vital Stim` is run server-only.
+- Documented `Vital Stim` (`v2.0.0+`) compatibility and client + server vs. server-only trade-offs (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin; server-only keeps injections stationary while `Vital Surgery` covers limb selection and multi-use loop prevention).
 
 ### Fixed
 - Fixed the standalone SPT 5.0 hotbar quick-slot (`Player.SetQuickSlotItem`) IL2CPP callback / double-apply bug affecting CMS, Surv12, and surgical stimulators, and restored SPT 5.0's tear-gas cough check without double-triggering or bypassing tear gas.
@@ -36,7 +36,7 @@ All notable changes to Vital Surgery are documented here.
 
 ### Changed
 - Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
-- Documented companion synergy with `Vital Stim` (`v1.0.0+`): walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin, and `Vital Surgery` covers limb selection, multi-use loop prevention, and SPT `4.1` limb targeting if `Vital Stim` is run server-only.
+- Documented `Vital Stim` (`v1.0.0+`) compatibility and client + server vs. server-only trade-offs (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin; server-only keeps injections stationary while `Vital Surgery` covers limb selection, multi-use loop prevention, and SPT `4.1` limb targeting).
 
 ### Fixed
 - Converted `ActiveHealthController.DoMedEffect` from Postfix to Prefix and intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, aligned buff-less (`enableStimulatorBuffs: false`) multi-limb tie-break priority (`Stomach -> Legs -> Arms`) with SPT `5.0` without altering SPT `4.1`'s full-health block, and fixed SPT 4.1's static `_settings` property lookup for vanilla start delays.

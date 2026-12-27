@@ -6,10 +6,12 @@ CMS and Surv12 non-vital limbs, normal stims, out-of-raid stash healing, and AI 
 
 ## Downloads by SPT version
 
-| Your SPT Version | Release | Notes |
-| :--- | :--- | :--- |
-| SPT 5.0.x | [`v2.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.0) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
-| SPT 4.1.x | [`v1.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0) | BepInEx 5, raid-tested on SPT 4.1.7 |
+Both SPT 5.0.x and SPT 4.1.x builds ship together in the same release under one shared version:
+
+| Your SPT Version | Release | Archive | Notes |
+| :--- | :--- | :--- | :--- |
+| SPT 5.0.x | [`v2.1.1`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.1) | `VitalSurgery-2.1.1-spt5.0.zip` | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
+| SPT 4.1.x | [`v2.1.1`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.1) | `VitalSurgery-2.1.1-spt4.1.zip` | BepInEx 5, raid-tested on SPT 4.1.7 |
 
 ## What it does
 
@@ -47,7 +49,7 @@ Turning on Advanced settings in F12 shows optional debug tools (`Verbose Diagnos
 
 ### SPT 5.0.x (BepInXDX / IL2CPP)
 
-1. Download `VitalSurgery-2.1.0.zip` from [GitHub Releases (`v2.1.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.0).
+1. Download `VitalSurgery-2.1.1-spt5.0.zip` from [GitHub Releases (`v2.1.1`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.1).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt50.dll`
    - `VitalSurgery.Core.dll`
@@ -56,7 +58,7 @@ Turning on Advanced settings in F12 shows optional debug tools (`Verbose Diagnos
 
 ### SPT 4.1.x (BepInEx 5)
 
-1. Download `VitalSurgery-1.1.0.zip` from [GitHub Releases (`v1.1.0`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0).
+1. Download `VitalSurgery-2.1.1-spt4.1.zip` from [GitHub Releases (`v2.1.1`)](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.1).
 2. Extract it into your SPT root folder so the files land in `<SPT_Root>/BepInEx/plugins/VitalSurgery/`:
    - `VitalSurgery.Spt41.dll`
    - `VitalSurgery.Core.dll`
@@ -71,14 +73,15 @@ To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
 2. Set `SPT4_DIR` and `SPT5_DIR` (see `.env.example`) or add untracked `*.csproj.user` files with `<Spt4Dir>` / `<Spt5Dir>`.
    - If you only have one SPT version installed, build `src/VitalSurgery.Spt50/VitalSurgery.Spt50.csproj` or `src/VitalSurgery.Spt41/VitalSurgery.Spt41.csproj` directly, or package that track alone with `release.ps1 -Target Spt50|Spt41 -PackageOnly`.
    - To run the pure policy unit tests without any SPT installation (the same check CI runs), run `dotnet test tests/VitalSurgery.Core.Tests/VitalSurgery.Core.Tests.csproj -c Release`.
-3. Full solution build, test, and packaging:
+3. Full solution build, test, and dual-build packaging:
 
 ```powershell
 dotnet build VitalSurgery.sln -c Release
 dotnet test VitalSurgery.sln -c Release --no-build
-pwsh -NoProfile -File release.ps1 -Target Spt50 -PackageOnly
-pwsh -NoProfile -File release.ps1 -Target Spt41 -PackageOnly
+pwsh -NoProfile -File release.ps1 -PackageOnly
 ```
+
+To package one track at a time, pass `-Target Spt50 -PackageOnly` or `-Target Spt41 -PackageOnly`.
 
 ## How this is built
 

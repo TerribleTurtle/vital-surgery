@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
+    <Version>2.1.1</Version>
+    <AssemblyVersion>$(Version).0</AssemblyVersion>
+    <FileVersion>$(Version).0</FileVersion>
     <Authors>TerribleTurtle</Authors>
     <Product>Vital Surgery</Product>
     <Description>Allows surgical kits (CMS, Surv12) and surgical stimulators to restore blacked-out Head and Thorax body parts in SPT.</Description>
@@ -14,4 +14,30 @@
     <Deterministic>true</Deterministic>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <Target Name="GeneratePluginInfoVersion"
+          BeforeTargets="BeforeCompile;CoreCompile"
+          DependsOnTargets="PrepareForBuild"
+          Condition="Exists('$(MSBuildProjectDirectory)\PluginInfo.cs')">
+    <PropertyGroup>
+      <_PluginInfoVersionFile>$(IntermediateOutputPath)PluginInfo.Version.g.cs</_PluginInfoVersionFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PluginInfoVersionLines Include="// &lt;auto-generated /&gt;" />
+      <_PluginInfoVersionLines Include="namespace $(RootNamespace)%3B" />
+      <_PluginInfoVersionLines Include="internal static partial class PluginInfo" />
+      <_PluginInfoVersionLines Include="{" />
+      <_PluginInfoVersionLines Include="    public const string Version = &quot;$(Version)&quot;%3B" />
+      <_PluginInfoVersionLines Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_PluginInfoVersionFile)"
+                      Lines="@(_PluginInfoVersionLines)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true"
+                      Encoding="UTF-8" />
+    <ItemGroup>
+      <Compile Include="$(_PluginInfoVersionFile)" />
+      <FileWrites Include="$(_PluginInfoVersionFile)" />
+    </ItemGroup>
+  </Target>
 </Project>

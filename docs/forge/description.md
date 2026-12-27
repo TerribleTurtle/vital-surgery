@@ -2,7 +2,7 @@ Fix a blacked-out Head or Thorax in raid instead of playing the rest of the matc
 
 Vital Surgery lets CMS kits, Surv12 kits, and modded surgical stimulators stitch up a destroyed Head or Thorax in SPT. Regular limbs, normal stims, out-of-raid stash healing, and AI bots stay vanilla, with no server mod required.
 
-> Under the Versions tab, pick the 2.x release for SPT 5.0.x or the 1.x release for SPT 4.1.x.
+> Under the Versions tab, open the latest release and pick the build matching your SPT version (SPT 5.0.x or SPT 4.1.x).
 
 {.is-info}
 
@@ -30,7 +30,7 @@ When bleeding blacks out your Head or Thorax, every normal way of using a surgic
 ### Install & Compatibility
 
 1. Close the game client.
-2. Under the **Versions** tab, download the release matching your SPT version and extract it into your SPT root folder (the folder containing `BepInEx/`, and `SPT_Runtime/` on SPT 5.0) so the files land in `BepInEx/plugins/VitalSurgery/` (`VitalSurgery.Spt50.dll` or `VitalSurgery.Spt41.dll`, `VitalSurgery.Core.dll`, and `LICENSE`).
+2. Under the **Versions** tab, download the build matching your SPT version and extract it into your SPT root folder (the folder containing `BepInEx/`, and `SPT_Runtime/` on SPT 5.0) so the files land in `BepInEx/plugins/VitalSurgery/` (`VitalSurgery.Spt50.dll` or `VitalSurgery.Spt41.dll`, `VitalSurgery.Core.dll`, and `LICENSE`).
 3. Launch the game and press F12 if you want to adjust any setting.
 
 No server mod is needed, and nothing is written to your profile or save data. Because regular CMS and Surv12 limbs, stash healing, normal stims, and AI bots stay on the vanilla path, Vital Surgery coexists cleanly with other medical mods. To uninstall, delete `BepInEx/plugins/VitalSurgery/`.

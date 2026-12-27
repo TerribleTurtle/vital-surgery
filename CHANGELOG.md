@@ -2,6 +2,16 @@
 
 All notable changes to Vital Surgery are documented here.
 
+## [2.1.1]
+
+> SPT 5.0.x (BepInXDX / IL2CPP) & SPT 4.1.x (BepInEx 5) · No server mod needed
+> Extract `VitalSurgery-2.1.1-spt5.0.zip` (SPT 5.0.x) or `VitalSurgery-2.1.1-spt4.1.zip` (SPT 4.1.x) into your SPT root folder so the files land in `BepInEx/plugins/VitalSurgery/`.
+
+### Changed
+- Unified SPT 5.0 and SPT 4.1 builds under one shared SemVer (`2.1.1` from `Directory.Build.props`) so both `VitalSurgery.Spt50.dll` and `VitalSurgery.Spt41.dll` ship from a single release with matching PE and `BepInPlugin` version metadata.
+- Updated `release.ps1` to emit SPT-tagged archives (`VitalSurgery-2.1.1-spt5.0.zip` and `VitalSurgery-2.1.1-spt4.1.zip`), verify compiled `[BepInPlugin]` attribute metadata alongside PE versions, and upload both builds together to one GitHub Release.
+- Consolidated SPT 5.0 and SPT 4.1 Forge version notes into one unified changelog; no gameplay or F12 behavior changes from `v2.1.0` / `v1.1.0` (published historical releases remain unchanged).
+
 ## [2.1.0]
 
 > SPT 5.0.x (BepInXDX / IL2CPP) · No server mod needed

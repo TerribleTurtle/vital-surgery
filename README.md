@@ -8,40 +8,40 @@ CMS and Surv12 non-vital limbs, normal stims, out-of-raid stash healing, and AI 
 
 | Your SPT Version | Release | Notes |
 | :--- | :--- | :--- |
-| SPT `5.0.x` | [`v2.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.0) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
-| SPT `4.1.x` | [`v1.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0) | BepInEx 5, raid-tested on SPT 4.1.7 |
+| SPT 5.0.x | [`v2.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v2.1.0) | BepInXDX / IL2CPP, raid-tested on SPT 5.0 |
+| SPT 4.1.x | [`v1.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0) | BepInEx 5, raid-tested on SPT 4.1.7 |
 
 ## What it does
 
 When bleeding blacks out your Head or Thorax, you can stitch it back up with a CMS, Surv12, or modded surgical stimulator instead of playing the rest of the raid one sneeze from death.
 
 - Works everywhere you normally use a surgical item: drag-and-drop on the Health tab, the hold-hotbar limb wheel, right-click Use, and tapping a hotbar key.
-- Supports surgical stimulators (items inheriting from `Stimulator` with a `DestroyedPart` effect, optional `StimulatorBuffs`, empty `BodyPartPriority`, and single-use `MaxHpResource` `0`/`1` or multi-use `2+` charges) without affecting normal stims like Propital, SJ6, or SJ12.
-- Restores the part at `1` HP so normal medkits (IFAK, Salewa, Grizzly) and healing work again right away.
-- Applies normal Surgery-skill max-HP loss by default (never dropping below `1` max HP), or turn that off in F12 to keep your old max HP.
-- On hotbar tap or right-click Use, fixes a blacked Thorax then Head (configurable to Head then Thorax) before limbs by default, or limbs first when `Prioritize Vitals Over Limbs` is off—consistently across CMS, Surv12, and surgical stimulators. It does not overwrite custom priority orders from other mods that already include Head and Thorax.
+- Supports surgical stimulators (items inheriting from `Stimulator` with a `DestroyedPart` effect, optional `StimulatorBuffs`, and single- or multi-use `MaxHpResource` charges) without affecting normal stims like Propital, SJ6, or SJ12.
+- Restores the part at 1 HP so normal medkits (IFAK, Salewa, Grizzly) and healing work again right away.
+- Applies normal Surgery-skill max-HP loss by default (never dropping below 1 max HP), or turn that off in F12 to keep your old max HP.
+- On hotbar tap or right-click Use, fixes a blacked Thorax then Head (configurable to Head then Thorax) before limbs by default, or limbs first when `Prioritize Vitals Over Limbs` is off, across CMS, Surv12, and surgical stimulators. Custom priority orders from other mods that already include Head and Thorax are left untouched.
 - Uses Prefix and Postfix hooks only (no Harmony transpilers), so it plays nicely with other medical mods.
 
 ## Using with Vital Stim
 
-`Vital Surgery` works standalone with vanilla CMS and Surv12 kits (standard surgery times, stationary locks, and normal max-HP retention). If you also use [Vital Stim](https://github.com/TerribleTurtle/vital-stim) (`SURG`, `v2.0.0+` for SPT `5.0.x` / `v1.0.0+` for SPT `4.1.x`) for `2`-second emergency surgery (trading steeper max-HP loss and crash debuffs for speed), both install modes are supported:
+Vital Surgery works standalone with vanilla CMS and Surv12 kits, keeping standard surgery times, stationary locks, and normal max-HP retention. If you also run [Vital Stim](https://github.com/TerribleTurtle/vital-stim) (v2.0.0+ on SPT 5.0.x, v1.0.0+ on SPT 4.1.x) for 2-second emergency surgery at the cost of steeper max-HP loss and crash debuffs, both install modes are supported:
 
-- **With `Vital Stim` (client + server):** `Vital Surgery` unlocks blacked Head and Thorax repair for `SURG`, unifies `Prioritize Vitals Over Limbs` and `Vital Surgery Order` across CMS, Surv12, and `SURG`, and combines vitals and non-vital limbs in the hold-hotbar limb wheel (`Vital Stim`'s low-priority client hooks defer cleanly). `Vital Stim`'s client plugin keeps walking while injecting active for `SURG` on Head and Thorax (CMS, Surv12, leg-fracture splints, and AI bots stay stationary).
-- **With `Vital Stim` (server-only, without `BepInEx/plugins/VitalStim/`):** `Vital Surgery` covers hold-hotbar limb selection, multi-use (`maxHpResource >= 2`) loop prevention, and SPT `4.1` limb targeting (with or without buffs) for `SURG`, while `SURG` injections stay stationary like a surgery kit.
+- **With Vital Stim (client + server):** Vital Surgery unlocks blacked Head and Thorax repair for SURG, unifies `Prioritize Vitals Over Limbs` and `Vital Surgery Order` across CMS, Surv12, and SURG, and shows vitals and non-vital limbs together in the hold-hotbar limb wheel while Vital Stim's low-priority client hooks defer cleanly. Vital Stim's client plugin keeps walking while injecting active for SURG on Head and Thorax (CMS, Surv12, leg-fracture splints, and AI bots stay stationary).
+- **With Vital Stim (server-only, without `BepInEx/plugins/VitalStim/`):** Vital Surgery still handles hold-hotbar limb selection, multi-use (`MaxHpResource >= 2`) loop prevention, and SPT 4.1 limb targeting (with or without buffs) for SURG, while SURG injections stay stationary like a surgery kit.
 
 ## F12 settings
 
-Press `F12` in game to open the BepInEx Configuration Manager:
+Press F12 in game to open the BepInEx Configuration Manager:
 
 | Setting | Default | What it does |
 | :--- | :---: | :--- |
 | `Allow Head Surgery` | `true` | Lets surgical kits and surgical stimulators repair a blacked-out Head. |
 | `Allow Thorax Surgery` | `true` | Lets surgical kits and surgical stimulators repair a blacked-out Thorax. |
-| `Apply Max HP Penalty` | `true` | Applies normal surgical max-HP loss adjusted by Surgery skill. Turn off to keep pre-surgery max HP (still restores at `1` current HP). |
+| `Apply Max HP Penalty` | `true` | Applies normal surgical max-HP loss adjusted by Surgery skill. Turn off to keep pre-surgery max HP (still restores at 1 current HP). |
 | `Prioritize Vitals Over Limbs` | `true` | Repairs blacked Thorax/Head before Stomach, legs, and arms on quick-use or right-click Use across CMS, Surv12, and surgical stimulators. Turn off to repair blacked limbs first on all surgical items. |
 | `Vital Surgery Order` | `ThoraxFirst` | Chooses whether a blacked Thorax (`ThoraxFirst`) or Head (`HeadFirst`) is repaired first when both are destroyed and enabled. |
 
-Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagnostic Logging` and in-raid bleed-black test buttons for your PMC and the nearest alive AI bot). They do nothing unless you click or enable them.
+Turning on Advanced settings in F12 shows optional debug tools (`Verbose Diagnostic Logging` and in-raid bleed-black test buttons for your PMC and the nearest alive AI bot). They do nothing unless you click or enable them.
 
 ## Install
 
@@ -52,7 +52,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
    - `VitalSurgery.Spt50.dll`
    - `VitalSurgery.Core.dll`
    - `LICENSE`
-3. Launch the game and press `F12` if you want to change any setting.
+3. Launch the game and press F12 if you want to change any setting.
 
 ### SPT 4.1.x (BepInEx 5)
 
@@ -61,7 +61,7 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
    - `VitalSurgery.Spt41.dll`
    - `VitalSurgery.Core.dll`
    - `LICENSE`
-3. Launch the game and press `F12` if you want to change any setting.
+3. Launch the game and press F12 if you want to change any setting.
 
 To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
 

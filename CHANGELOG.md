@@ -4,42 +4,42 @@ All notable changes to Vital Surgery are documented here.
 
 ## [2.1.0]
 
-> SPT `5.0.x` (BepInXDX / IL2CPP) · No server mod needed
+> SPT 5.0.x (BepInXDX / IL2CPP) · No server mod needed
 > Extract `VitalSurgery-2.1.0.zip` into your SPT root folder so the files land in `BepInEx/plugins/VitalSurgery/`.
-> Still on SPT `4.1.x`? Use [`v1.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0).
+> Still on SPT 4.1.x? Use [`v1.1.0`](https://github.com/TerribleTurtle/vital-surgery/releases/tag/v1.1.0).
 
 ### Added
-- Full support for modded surgical stimulators (such as [Vital Stim](https://github.com/TerribleTurtle/vital-stim) `v2.0.0+`: `Stimulator` items with `DestroyedPart`, optional `StimulatorBuffs`, empty `BodyPartPriority`, and `MaxHpResource` `0`, `1`, or `2+`) across hotbar tap, hold-hotbar limb wheel, right-click Use, and Health-tab drag-and-drop while keeping normal stims untouched.
+- Full support for modded surgical stimulators (such as [Vital Stim](https://github.com/TerribleTurtle/vital-stim) v2.0.0+: `Stimulator` items with `DestroyedPart`, optional `StimulatorBuffs`, and single- or multi-use `MaxHpResource` charges) across hotbar tap, hold-hotbar limb wheel, right-click Use, and Health-tab drag-and-drop while leaving normal stims untouched.
 - Added the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) to choose whether a blacked Thorax or Head is repaired first when both are destroyed and enabled, without overriding explicit third-party `BodyPartPriority` vital orders.
-- Added treatable non-vital limbs to the hold-hotbar limb selector (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) with deduplicated membership across vitals and limbs in EFT's native anatomical selector layout, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
-- Added a concrete Postfix on `Player.MedsController.MedsInHandsOperation.HaveToContinue` to prevent multi-use (`MaxHpResource >= 2`) surgical stimulators from chain-injecting until depleted.
+- Added treatable non-vital limbs to the hold-hotbar limb selector (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items), deduplicated across vitals and limbs in EFT's anatomical layout so both appear together when paired with Vital Stim (client + server or server-only).
+- Added a concrete Postfix on `Player.MedsController.MedsInHandsOperation.HaveToContinue` to stop multi-use (`MaxHpResource >= 2`) surgical stimulators from chain-injecting until depleted.
 
 ### Changed
-- Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
-- Documented `Vital Stim` (`v2.0.0+`) compatibility and client + server vs. server-only trade-offs (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin; server-only keeps injections stationary while `Vital Surgery` covers limb selection and multi-use loop prevention).
+- Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (Stomach, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
+- Documented Vital Stim (v2.0.0+) compatibility and client + server vs. server-only trade-offs (walking while injecting works on Head and Thorax with Vital Stim's client plugin; server-only keeps injections stationary while Vital Surgery covers limb selection and multi-use loop prevention).
 
 ### Fixed
-- Fixed the standalone SPT 5.0 hotbar quick-slot (`Player.SetQuickSlotItem`) IL2CPP callback / double-apply bug affecting CMS, Surv12, and surgical stimulators, and restored SPT 5.0's tear-gas cough check without double-triggering or bypassing tear gas.
-- Converted `ActiveHealthController.DoMedEffect` from Postfix to Prefix and intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, adding vanilla `StimulatorStartDelay` / `DrugsStartDelay` handling and forwarding `GetItemResourceUsageMultiplier` into vital-target affordability checks.
-- Replaced `CanApplyItem(..., Common)` limb checks with per-limb `CanApplyToBodyPart` (`HasTreatableNonVitalLimb`) while keeping zero shared-generic hooks (`10/10` patches resolved, `0` warnings and `0` `SPTIL009` findings in `spt-il2cpp-doctor`).
+- Fixed the standalone SPT 5.0 hotbar quick-slot (`Player.SetQuickSlotItem`) IL2CPP callback and double-apply bug across CMS, Surv12, and surgical stimulators, and restored SPT 5.0's tear-gas cough check without double-triggering or bypassing tear gas.
+- Converted `ActiveHealthController.DoMedEffect` from Postfix to Prefix and intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can redirect them to `EBodyPart.Head`, adding vanilla `StimulatorStartDelay` / `DrugsStartDelay` handling and forwarding `GetItemResourceUsageMultiplier` into vital-target affordability checks.
+- Replaced `CanApplyItem(..., Common)` limb checks with per-limb `CanApplyToBodyPart` (`HasTreatableNonVitalLimb`) while keeping zero shared-generic hooks (10/10 patches resolved, 0 warnings and 0 `SPTIL009` findings in `spt-il2cpp-doctor`).
 
 ## [1.1.0]
 
-> SPT `4.1.x` (BepInEx 5) · No server mod needed
+> SPT 4.1.x (BepInEx 5) · No server mod needed
 > Extract `VitalSurgery-1.1.0.zip` into your SPT root folder so the files land in `BepInEx/plugins/VitalSurgery/`.
 
 ### Added
-- Full support for modded surgical stimulators (such as [Vital Stim](https://github.com/TerribleTurtle/vital-stim) `v1.0.0+`: `Stimulator` items with `DestroyedPart`, optional `StimulatorBuffs`, empty `BodyPartPriority`, and `MaxHpResource` `0`, `1`, or `2+`) across hotbar tap, hold-hotbar limb wheel, right-click Use, and Health-tab drag-and-drop while keeping normal stims untouched.
+- Full support for modded surgical stimulators (such as [Vital Stim](https://github.com/TerribleTurtle/vital-stim) v1.0.0+: `Stimulator` items with `DestroyedPart`, optional `StimulatorBuffs`, and single- or multi-use `MaxHpResource` charges) across hotbar tap, hold-hotbar limb wheel, right-click Use, and Health-tab drag-and-drop while leaving normal stims untouched.
 - Added the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) to choose whether a blacked Thorax or Head is repaired first when both are destroyed and enabled, without overriding explicit third-party `BodyPartPriority` vital orders.
-- Added treatable non-vital limbs to the hold-hotbar limb selector (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items) with deduplicated membership across vitals and limbs in EFT's native anatomical selector layout, ensuring both vitals and limbs appear together when paired with `Vital Stim` (client + server or server-only).
-- Added a concrete Postfix on `Player.MedsController.MedsInHandsOperation.HaveToContinue` to prevent multi-use (`MaxHpResource >= 2`) surgical stimulators from chain-injecting until depleted.
+- Added treatable non-vital limbs to the hold-hotbar limb selector (`HealingLimbSelector.TryGetLimbsToHealByItem`) for surgical stimulators (since vanilla skips all `Stimulator` items), deduplicated across vitals and limbs in EFT's anatomical layout so both appear together when paired with Vital Stim (client + server or server-only).
+- Added a concrete Postfix on `Player.MedsController.MedsInHandsOperation.HaveToContinue` to stop multi-use (`MaxHpResource >= 2`) surgical stimulators from chain-injecting until depleted.
 
 ### Changed
-- Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (`Stomach`, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
-- Documented `Vital Stim` (`v1.0.0+`) compatibility and client + server vs. server-only trade-offs (walking while injecting works on Head and Thorax with `Vital Stim`'s client plugin; server-only keeps injections stationary while `Vital Surgery` covers limb selection, multi-use loop prevention, and SPT `4.1` limb targeting).
+- Unified `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators: turning the toggle off now repairs blacked non-vital limbs (Stomach, legs, arms) before Head and Thorax on all surgical items, while keeping CMS and Surv12 non-vital limbs on the vanilla restoration path.
+- Documented Vital Stim (v1.0.0+) compatibility and client + server vs. server-only trade-offs (walking while injecting works on Head and Thorax with Vital Stim's client plugin; server-only keeps injections stationary while Vital Surgery covers limb selection, multi-use loop prevention, and SPT 4.1 limb targeting).
 
 ### Fixed
-- Converted `ActiveHealthController.DoMedEffect` from Postfix to Prefix and intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can overwrite them to `EBodyPart.Head`, aligned buff-less (`enableStimulatorBuffs: false`) multi-limb tie-break priority (`Stomach -> Legs -> Arms`) with SPT `5.0` without altering SPT `4.1`'s full-health block, and fixed SPT 4.1's static `_settings` property lookup for vanilla start delays.
+- Converted `ActiveHealthController.DoMedEffect` from Postfix to Prefix and intercepted surgical stimulator non-vital limb targets (quick-slot tap, right-click Use, drag-and-drop, and hold-hotbar limb wheel) before vanilla `TryGetBodyPartToApply` can redirect them to `EBodyPart.Head`, aligned buff-less (`enableStimulatorBuffs: false`) multi-limb tie-break priority (Stomach, then legs, then arms) with SPT 5.0 without altering SPT 4.1's full-health block, and fixed SPT 4.1's static `_settings` property lookup for vanilla start delays.
 - Replaced `CanApplyItem(..., Common)` limb checks with per-limb `CanApplyToBodyPart` (`HasTreatableNonVitalLimb`) and added post-apply exception isolation in `Player.SetQuickSlotItem` so a post-apply error cannot fall through and double-trigger vanilla quick-slot use.
 
 ## [2.0.1]

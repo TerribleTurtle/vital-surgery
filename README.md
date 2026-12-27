@@ -24,7 +24,7 @@ When bleeding blacks out your Head or Thorax, you can stitch it back up with a C
 
 ## Companion synergy with Vital Stim
 
-`Vital Surgery` pairs cleanly with `Vital Stim` (`SURG`) whether you install `Vital Stim`'s full client + server package or run `Vital Stim` server-only:
+`Vital Surgery` pairs cleanly with [Vital Stim](https://github.com/TerribleTurtle/vital-stim) (`SURG`, `v2.0.0+` for SPT `5.0.x` / `v1.0.0+` for SPT `4.1.x`) whether you install `Vital Stim`'s full client + server package or run `Vital Stim` server-only:
 
 - **With `Vital Stim` (client + server, recommended):** `Vital Surgery` unlocks blacked Head and Thorax repair for `SURG`, unifies `Prioritize Vitals Over Limbs` and `Vital Surgery Order` across CMS, Surv12, and `SURG`, and combines vitals and non-vital limbs in the hold-hotbar limb wheel (`Vital Stim`'s low-priority client hooks defer cleanly). `Vital Stim`'s client plugin still lets you walk while injecting `SURG` into a blacked Head or Thorax (CMS, Surv12, leg-fracture splints, and AI bots stay stationary).
 - **With `Vital Stim` (server-only, without `BepInEx/plugins/VitalStim/`):** `Vital Surgery` automatically covers hold-hotbar limb selection, multi-use (`maxHpResource >= 2`) loop prevention, and SPT `4.1` limb targeting (with or without buffs) for `SURG`. The only feature omitted without `Vital Stim`'s client plugin is walking while injecting (injections remain stationary like a surgery kit).
@@ -64,6 +64,9 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 3. Launch the game and press `F12` if you want to change any setting.
 
 To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
+
+> [!NOTE]
+> FIKA Co-op: Install `BepInEx/plugins/VitalSurgery/` on player clients (not needed on the SPT server host or Headless hosts).
 
 ## Building from source
 

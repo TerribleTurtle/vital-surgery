@@ -65,9 +65,6 @@ Turning on Advanced settings in `F12` shows optional debug tools (`Verbose Diagn
 
 To uninstall, delete `<SPT_Root>/BepInEx/plugins/VitalSurgery/`.
 
-> [!NOTE]
-> FIKA Co-op: Install `BepInEx/plugins/VitalSurgery/` on player clients (not needed on the SPT server host or Headless hosts).
-
 ## Building from source
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).

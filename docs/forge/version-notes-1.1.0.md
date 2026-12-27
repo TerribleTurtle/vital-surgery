@@ -1,6 +1,6 @@
-Adds modded surgical stimulator support, a configurable Head vs. Thorax repair order, and unified limb priority across surgical items on SPT 4.1.x.
+Adds support for modded surgical stimulators, lets you pick Head vs. Thorax repair order in F12, and unifies limb priority across all surgical items on SPT `4.1.x`.
 
-- Supports modded surgical stimulators (Stimulator items that repair destroyed body parts) across hotbar tap, hold-hotbar limb wheel, right-click `Use`, and Health-tab drag-and-drop while keeping normal stims (`Propital`, `SJ6`, `SJ12`) untouched.
+- Works with modded surgical stimulators (single-use or multi-use, with or without side-effect buffs) across hotbar tap, hold-hotbar limb wheel, right-click `Use`, and Health-tab drag-and-drop while leaving normal stims (`Propital`, `SJ6`, `SJ12`) alone.
 - Adds the `Vital Surgery Order` F12 setting (`ThoraxFirst` default, or `HeadFirst`) and unifies `Prioritize Vitals Over Limbs` across CMS, Surv12, and surgical stimulators without overriding third-party vital priority orders.
 - Shows blacked vitals and treatable non-vital limbs together in the hold-hotbar limb wheel for surgical stimulators, prevents multi-use (`maxHpResource >= 2`) chain-injection loops, and intercepts non-vital limb targets before vanilla can redirect charges to a healthy Head.
 - Aligns SPT `4.1` buff-less surgical stimulator limb tie-breaks (Stomach -> Legs -> Arms) with SPT `5.0`, preserves vanilla start delays, and isolates quick-slot post-apply errors from double-triggering.

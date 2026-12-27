@@ -24,7 +24,7 @@ Fix a blacked-out Head or Thorax in raid instead of playing the rest of the matc
 - All surgical triggers work: Drag-and-drop onto a blacked Head or Thorax in the Health tab, hold a hotbar key to pick a part on the limb wheel, right-click `Use`, or tap a hotbar key.
 - Consistent auto-target priority: On hotbar tap or right-click `Use`, `Vital Surgery` fixes a blacked Thorax then Head (or Head then Thorax) before limbs by default, or limbs first when `Prioritize Vitals Over Limbs` is off, across CMS, Surv12, and surgical stimulators. Custom priority orders from other mods that already include Head and Thorax are left untouched.
 - Surgical stimulator support: Works with modded surgical stimulators (single-use or multi-use, with or without side-effect buffs) while leaving normal stims like Propital, SJ6, and SJ12 alone.
-- Using with `Vital Stim` (`v2.0.0+` on SPT `5.0.x`, `v1.0.0+` on SPT `4.1.x`): On its own, `Vital Surgery` uses vanilla CMS and Surv12 kits with normal surgery times and max-HP retention. If you also run `Vital Stim` (`SURG`) for `2`-second emergency surgery at the cost of harsher max-HP loss and crash debuffs, `Vital Surgery` lets `SURG` fix a blacked Head or Thorax, shares your F12 priority order across all surgical items, and puts vitals and limbs together in the hold-hotbar wheel. Walking while injecting stays active for `SURG` when `Vital Stim`'s client plugin is installed (CMS, Surv12, splints, and AI stay stationary); if you run `Vital Stim` server-only, `Vital Surgery` still handles the limb wheel, multi-use loop guard, and SPT `4.1` targeting while `SURG` stays stationary.
+- Using with `Vital Stim` (`v2.0.0+` on SPT `5.0.x`, `v1.0.0+` on SPT `4.1.x`): On its own, `Vital Surgery` uses vanilla CMS and Surv12 kits with normal surgery times and max-HP retention. If you also run `Vital Stim` (`SURG`) for 2-second emergency surgery at the cost of harsher max-HP loss and crash debuffs, `Vital Surgery` lets `SURG` fix a blacked Head or Thorax, shares your F12 priority order across all surgical items, and puts vitals and limbs together in the hold-hotbar wheel. Walking while injecting stays active for `SURG` when `Vital Stim`'s client plugin is installed (CMS, Surv12, splints, and AI stay stationary); if you run `Vital Stim` server-only, `Vital Surgery` still handles the limb wheel, multi-use loop guard, and SPT `4.1` targeting while `SURG` stays stationary.
 - Lightweight compatibility: Uses only Prefix and Postfix hooks (no Harmony transpilers or generic health-controller patches) and leaves non-vital CMS/Surv12 limbs, stash healing, normal stims, and AI bots on the vanilla path.
 
 ### Install & Compatibility
@@ -34,8 +34,6 @@ Fix a blacked-out Head or Thorax in raid instead of playing the rest of the matc
 3. Launch the game and press `F12` if you want to adjust any setting.
 
 No server mod is needed, and nothing is written to your profile or save data. To uninstall, delete `BepInEx/plugins/VitalSurgery/`.
-
-For FIKA co-op, install `BepInEx/plugins/VitalSurgery/` on player clients (not needed on the SPT server host or Headless hosts).
 
 ### F12 Configuration
 
